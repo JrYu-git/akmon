@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.png" width="120" alt="砺石 AKMON" />
+
 # 砺石 · AKMON
 
 **一块磨 C 语言的石台：在浏览器里跑代码、单步调试、做题、问老师。**
