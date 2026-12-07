@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Microsoft Visual C++ 2010 Express</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="win">
+
+  <!-- ===== 标题栏 ===== -->
+  <div class="titlebar">
+    <div class="icon">C</div>
+    <div class="tb-title" id="winTitle">CStudy - Microsoft Visual C++ 2010 Express</div>
+    <div class="winbtns">
+      <div class="winbtn" title="最小化">—</div>
+      <div class="winbtn" title="最大化">▢</div>
+      <div class="winbtn close" title="关闭" id="btnClose">✕</div>
+    </div>
+  </div>
+
+  <!-- ===== 菜单栏 ===== -->
+  <div class="menubar" id="menubar">
+    <div class="menu-item" data-menu="file">文件(<u>F</u>)</div>
+    <div class="menu-item" data-menu="edit">编辑(<u>E</u>)</div>
+    <div class="menu-item" data-menu="view">视图(<u>V</u>)</div>
+    <div class="menu-item" data-menu="proj">项目(<u>P</u>)</div>
+    <div class="menu-item" data-menu="build">生成(<u>B</u>)</div>
+    <div class="menu-item" data-menu="debug">调试(<u>D</u>)</div>
+    <div class="menu-item" data-menu="tools">工具(<u>T</u>)</div>
+    <div class="menu-item" data-menu="help">帮助(<u>H</u>)</div>
+
+    <div class="dropdown" id="dd-file">
+      <div class="dd-item" data-act="new">新建文件<span class="sc">Ctrl+N</span></div>
+      <div class="dd-item" data-act="loadStarter">恢复本课初始代码</div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="saveC">导出 .c 文件<span class="sc">Ctrl+S</span></div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="closeWin">退出</div>
+    </div>
+    <div class="dropdown" id="dd-edit">
+      <div class="dd-item" data-act="undo">撤销<span class="sc">Ctrl+Z</span></div>
+      <div class="dd-item" data-act="redo">重做<span class="sc">Ctrl+Y</span></div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="selectAll">全选<span class="sc">Ctrl+A</span></div>
+      <div class="dd-item" data-act="comment">注释/取消注释<span class="sc">Ctrl+/</span></div>
+    </div>
+    <div class="dropdown" id="dd-view">
+      <div class="dd-item" data-act="toggleSol"><span class="check" id="ckSol">✓</span>解决方案资源管理器</div>
+      <div class="dd-item" data-act="toggleTeach"><span class="check" id="ckTeach">✓</span>教学面板</div>
+      <div class="dd-item" data-act="toggleOut"><span class="check" id="ckOut">✓</span>输出窗口</div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="fullscreen">全屏<span class="sc">F11</span></div>
+    </div>
+    <div class="dropdown" id="dd-proj">
+      <div class="dd-item" data-act="new">添加新建项…<span class="sc">Ctrl+Shift+A</span></div>
+      <div class="dd-item disabled">属性</div>
+    </div>
+    <div class="dropdown" id="dd-build">
+      <div class="dd-item" data-act="build">生成解决方案<span class="sc">Ctrl+Shift+B</span></div>
+      <div class="dd-item" data-act="check">C89 兼容性检查</div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="clean">清理</div>
+    </div>
+    <div class="dropdown" id="dd-debug">
+      <div class="dd-item" data-act="run">开始执行(不调试)<span class="sc">Ctrl+F5</span></div>
+      <div class="dd-item" data-act="runDebug">开始调试<span class="sc">F5</span></div>
+      <div class="dd-sep"></div>
+      <div class="dd-item" data-act="closeConsole">停止</div>
+    </div>
+    <div class="dropdown" id="dd-tools">
+      <div class="dd-item" data-act="check">C89 兼容性检查</div>
+      <div class="dd-item" data-act="aboutSim">关于模拟器</div>
+    </div>
+    <div class="dropdown" id="dd-help">
+      <div class="dd-item" data-act="shortcuts">快捷键一览</div>
+      <div class="dd-item" data-act="aboutSim">关于</div>
+    </div>
+  </div>
+
+  <!-- ===== 工具栏 ===== -->
+  <div class="toolbar">
+    <div class="grip"></div>
+    <div class="tbtn" data-act="new" title="新建文件">▤</div>
+    <div class="tbtn" data-act="loadStarter" title="恢复本课初始代码">↺</div>
+    <div class="tbtn" data-act="saveC" title="导出 .c 文件">⤓</div>
+    <div class="tsep"></div>
+    <div class="tbtn" data-act="build" title="生成解决方案 Ctrl+Shift+B 或 ⌘+Shift+Enter">⚒</div>
+    <div class="tbtn" data-act="run" title="开始执行(不调试) Ctrl+F5 或 ⌘+Enter">▶</div>
+    <div class="tbtn" data-act="closeConsole" title="停止">■</div>
+    <div class="tsep"></div>
+    <div class="tbtn" data-act="check" title="C89 兼容性检查">✓</div>
+    <div class="tbtn" data-act="toggleTeach" title="显示/隐藏教学面板">▤</div>
+    <div class="tsep"></div>
+    <div class="tbtn wide" data-act="run" title="Ctrl+F5 / ⌘+Enter 运行">▶ 运行</div>
+  </div>
+
+  <!-- ===== 主体 ===== -->
+  <div class="main">
+
+    <!-- 解决方案资源管理器 -->
+    <div class="sol-explorer" id="solPane">
+      <div class="panel-title"><span>解决方案资源管理器</span><span class="dots">⋯</span></div>
+      <div class="tree" id="tree">
+        <div class="tree-row"><span class="tw">▾</span><span class="ico">⊞</span>解决方案 'CStudy'(1 个项目)</div>
+        <div class="tree-row depth1"><span class="tw">▾</span><span class="ico">▤</span>CStudy</div>
+        <div class="tree-row depth2"><span class="tw">▾</span><span class="ico">▫</span>源文件</div>
+        <div class="tree-row depth2 sel" id="treeFile" style="padding-left:56px"><span class="ico" style="color:#1a6fb5;font-weight:700">C</span><span id="treeFileName">hello.c</span></div>
+      </div>
+    </div>
+
+    <!-- 编辑器 -->
+    <div class="editor-wrap">
+      <div class="tabstrip">
+        <div class="tab active" id="tabFile"><span id="tabFileName">hello.c</span><span class="x">✕</span></div>
+      </div>
+      <div class="editor-area">
+        <div class="gutter" id="gutter">1</div>
+        <div class="code-host">
+          <div id="dbgLine" style="display:none"></div>
+          <pre id="hl"></pre>
+          <textarea id="code" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- 教学面板 -->
+    <div class="teach" id="teachPane">
+      <div class="teach-head"><span>教学面板</span><span class="dots">⋯</span></div>
+      <div class="teach-tabs">
+        <div class="ttab active" data-ttab="lesson">课程</div>
+        <div class="ttab" data-ttab="ex">练习</div>
+        <div class="ttab" data-ttab="quiz">自测</div>
+        <div class="ttab" data-ttab="teacher">问老师</div>
+        <div class="ttab" data-ttab="bank">题库</div>
+        <div class="ttab" data-ttab="sandbox">沙盒</div>
+      </div>
+      <div class="teach-body" id="teachBody"></div>
+
+      <div class="bank" id="bankPane" style="display:none">
+        <div class="bank-bar">
+          <input id="bankQ" class="bank-q" placeholder="搜题号或题目…" spellcheck="false">
+          <select id="bankDiff" class="bank-d">
+            <option value="0">全部难度</option>
+            <option value="1">只看入门</option>
+            <option value="2">入门 + 普及−</option>
+            <option value="3">到 普及/提高−</option>
+          </select>
+          <label class="bank-hide"><input type="checkbox" id="bankHideDone"> 隐藏已做</label>
+        </div>
+        <div class="bank-list" id="bankList"></div>
+      </div>
+
+      <div class="chat" id="chatPane" style="display:none">
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chat-bar">
+          <label class="chip"><input type="checkbox" id="ctxCode" checked> 代码</label>
+          <label class="chip"><input type="checkbox" id="ctxErr" checked> 报错</label>
+          <label class="chip"><input type="checkbox" id="ctxLesson" checked> 课程</label>
+          <span class="sp"></span>
+          <button class="mini" id="chatStop" style="display:none">停止</button>
+          <button class="mini" id="chatClear">清空</button>
+          <button class="mini" id="chatGear" title="接口设置">⚙</button>
+        </div>
+        <div class="chat-imgs" id="chatImgs"></div>
+        <div class="chat-input">
+          <button class="attach" id="chatAttach" title="贴一张截图（也可以直接 ⌘V 粘贴、或把图片拖进来）">📎</button>
+          <textarea id="chatText" rows="2" placeholder="问点什么… Enter 发送，Shift+Enter 换行"></textarea>
+          <button id="chatSend">发送</button>
+        </div>
+        <input type="file" id="chatFile" accept="image/*" multiple style="display:none">
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 输出面板 ===== -->
+  <div class="bottom" id="bottomPane">
+    <div class="btabs">
+      <div class="btab active" data-btab="out">输出</div>
+      <div class="btab" data-btab="err">错误列表</div>
+      <div class="btab" data-btab="dbg">调试</div>
+      <div class="btab" data-btab="files">文件</div>
+      <div class="btab" data-btab="about">说明</div>
+    </div>
+    <div class="bout" id="paneOut">就绪。点工具栏的 ▶ 运行（Ctrl+F5），或按 Ctrl+Shift+B 只生成。</div>
+    <div class="bout" id="paneErr" style="display:none">没有错误。</div>
+    <div class="bout dbg" id="paneDbg" style="display:none">
+      <div class="dbg-bar">
+        <button class="dbtn" data-dbg="continue" title="继续到下一个断点（F5）">▶ 继续</button>
+        <button class="dbtn" data-dbg="over" title="单步跳过（F10）">⤵ 单步跳过</button>
+        <button class="dbtn" data-dbg="into" title="单步进入函数（F11）">↘ 单步进入</button>
+        <button class="dbtn" data-dbg="out" title="跳出当前函数（Shift+F11）">↗ 跳出</button>
+        <button class="dbtn" data-dbg="stop" title="停止调试（Shift+F5）">■ 停止</button>
+        <span class="dbg-pos" id="dbgPos">按 F10 从第一行开始单步，或先在行号上点一下设断点</span>
+      </div>
+      <div class="dbg-cols">
+        <div class="dbg-col">
+          <div class="dbg-h">变量（Locals）</div>
+          <div class="dbg-list" id="dbgVars"><span class="dim">（还没开始调试）</span></div>
+        </div>
+        <div class="dbg-col narrow">
+          <div class="dbg-h">调用堆栈</div>
+          <div class="dbg-list" id="dbgStack"></div>
+        </div>
+      </div>
+    </div>
+    <div class="bout filelist" id="paneFiles" style="display:none">
+      <div class="dim">程序用 fopen 写出来的东西会出现在这里（模拟的磁盘，存在浏览器里）。</div>
+    </div>
+    <div class="bout" id="paneAbout" style="display:none">
+这个界面是 Visual C++ 2010 Express 的<b>仿制外壳</b>：菜单、工具栏、解决方案资源管理器、输出窗口都照着它的样子做，让你以后到真机上不陌生。
+
+但按 Ctrl+F5 时，代码是真的在跑——跑的不是 MSVC 编译器，而是我写的 C 子集解释器（interp.js）。
+
+它按 VC2010（Win32、32 位）的语义算：
+  sizeof(int)=4  sizeof(double)=8  sizeof(char)=1  sizeof(指针)=4
+  int 是 32 位，溢出按补码绕回
+
+和 64 位编译器（比如 Mac 上的 clang）相比只有一处差别：32 位 vs 64 位，
+所以 sizeof(long) 和 sizeof(指针) 在这里是 4，在 64 位环境里是 8。这是平台差异，不是 bug。
+
+快捷键（没有独立功能键的键盘也能用）：
+  ⌘+Enter            运行
+  ⌘+Shift+Enter      只生成（检查语法和 C89）
+  Ctrl+F5            运行（和 VC2010 一样，笔记本要按 Fn+F5）
+  Ctrl+Shift+B       只生成
+  ⌘S                 把当前代码导出成 .c 文件
+  Tab                插入 4 个空格
+  ⌘/                 注释 / 取消注释选中行
+
+「课程」页顶部有「看全课程知识地图」：第一段是老师 11 个课时的提纲和强调点，
+第二段是按教材章节的 10 课。点哪块跳到哪课。
+
+「自测」页默认是「今日 5 题」：3 道选择题 + 1 道代码题 + 1 道复习。
+代码题点「检查我的输出」会真的跑你的程序、和期望输出比对，错了会同时显示两边的结果。
+阶段默认从循环开始，别急着切指针。做完 5 题就停，15 分钟够了。
+
+「自测」怎么用：
+  右边切到「自测」：共 167 道基础知识题，按章节和知识点分类。
+  「老师强调」那一栏是 PPT 里标红的坑，考前专门刷它。
+  「第 N 课」只做本课相关的，「全部」是全部题，答错过的一律进「错题本」，
+  「随机 10 题」帮你换着练。每题选完立刻告诉对错和为什么。
+  进度存在浏览器里，下次打开还在。
+
+「课程」页顶部有个「看全课程知识地图」，一屏列出 8 课的全部知识点，点哪块跳到哪课。
+
+「题库」怎么用：
+  右边切到「题库」，3329 道洛谷真题按教材章节分好了（入门 + 普及− 两档全量）。
+  点题号 → 去洛谷看题面；点「写」→ 编辑器里给你一个带题号的模板；
+  把洛谷的「输入样例」粘到控制台 stdin 框，Ctrl+F5 跑，对照「输出样例」。
+  题面版权属于洛谷和出题人，这里只做索引，没有抄题面。
+  第 2、8、10 章（算法/指针/文件）洛谷没有对应题，页面上写了替代练法。
+
+「调试」怎么用：
+  1. 在行号左边的灰条上点一下 → 出现红点，这就是断点
+  2. 按 F10 开始调试（或 调试 → 开始调试），程序停在第一行
+  3. F10 单步跳过、F11 单步进入函数、Shift+F11 跳出、F5 继续到下一个断点
+  4. 下面的「变量」窗口能看到每个变量此刻的值，红字表示这一步刚变过
+  5. Shift+F5 停止
+
+这在真 VC2010 里是一模一样的操作。用它走一遍循环和指针，比读十遍书有用。
+
+截图也能问：
+  报错看不懂、界面哪里不对，直接截图（⌘⇧4 选区域）→ 在聊天框里按 ⌘V 粘贴 → 发送。
+  图片会自动压缩后一起发给模型。注意：只有支持视觉的模型能看图
+  （例如 glm-4v、qwen-vl-max、gpt-4o 这类），普通模型会报错，那时把图去掉再问。
+
+「问老师」怎么用：
+  1. 右边切到「问老师」，点 ⚙ 选服务商（DeepSeek / 智谱 / Moonshot / 本地 Ollama…）
+  2. 填 API 密钥，点「测试连接」，连上后「保存」
+  3. 直接问，或者点「解释这段代码」「这个报错什么意思」
+  老师会自动看到你当前的代码、第几课、刚才的报错，不用复制粘贴。
+  生成失败时，错误列表顶部也有一个「点这里问老师」。
+
+  不想填密钥、不想联网？双击 web 目录里的装本地模型-Mac.command
+  （Windows 用装本地模型-Windows.bat），它会装好 Ollama 和一个本地模型，
+  全程离线，代码不出这台电脑。
+
+  报"连不上"？这是 file:// 的跨域限制。双击仓库根目录的启动器
+  （启动-Windows.bat / 启动-Mac.command），再打开 http://127.0.0.1:8765/index.html
+  也可以手动：Mac 上跑 python3 web/本地代理.py，Windows 上跑 python web\本地代理.py，
+  再打开 http://127.0.0.1:8765/index.html。
+
+「沙盒」怎么用：右边切到「沙盒」，8 个模板点一下就能载入，随便改随便跑；
+写好的东西起个名字存下来，下次还在。沙盒代码放在自己的 sandbox.c 里，不会覆盖课程代码。
+
+「文件」标签：程序用 fopen 写出来的文件会出现在这里（模拟磁盘，关页面也在），
+可以看内容、导出成真的 .txt、删除。
+
+不支持：嵌套结构体、共用体 union、goto、函数指针、带参数的宏。
+（结构体、结构体数组、结构体指针、链表、malloc 的教材写法都支持了。）
+遇到这些会明确告诉你，不会装作跑通了。
+    </div>
+  </div>
+
+  <!-- ===== 状态栏 ===== -->
+  <div class="statusbar">
+    <span id="stMsg">就绪</span>
+    <span class="sp"></span>
+    <span class="st" id="stPos">Ln 1, Col 1</span>
+    <span class="st">INS</span>
+    <span class="st">VC2010 模拟 · 32 位</span>
+  </div>
+</div>
+
+<!-- ===== 控制台窗口 ===== -->
+<div class="console-win" id="consoleWin">
+  <div class="cw-title">
+    <span>C:\Windows\system32\cmd.exe</span>
+    <span style="flex:1"></span>
+    <div class="cwb" id="cwClose">✕</div>
+  </div>
+  <div class="cw-body" id="cwBody"></div>
+  <div class="cw-foot">
+    <label>stdin</label>
+    <input id="cwInput" placeholder="程序用 scanf 读的输入写这里，例如：18 1.75" spellcheck="false">
+    <button id="cwRun">重新运行</button>
+  </div>
+</div>
+
+<div class="modal" id="apiModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>连接 AI 老师</span>
+      <span class="modal-x" id="apiClose">✕</span>
+    </div>
+    <div class="modal-body">
+      <div class="modal-tip">
+        老师会看到你<b>当前的代码、第几课、刚才的报错</b>，所以问"这错在哪"不用再复制粘贴。
+      </div>
+
+      <label class="fl">服务商</label>
+      <select id="apiPreset" class="fin"></select>
+      <div class="fhint" id="apiPresetNote"></div>
+
+      <label class="fl">接口地址</label>
+      <input id="apiBase" class="fin" spellcheck="false" placeholder="https://api.deepseek.com/v1">
+
+      <label class="fl">模型名</label>
+      <input id="apiModel" class="fin" spellcheck="false" placeholder="deepseek-chat">
+
+      <label class="fl">API 密钥</label>
+      <input id="apiKey" class="fin" type="password" spellcheck="false" placeholder="sk-……">
+
+      <div class="modal-row">
+        <button id="apiTest" class="mbtn">测试连接</button>
+        <button id="apiSave" class="mbtn primary">保存</button>
+        <button id="apiProxy" class="mbtn" title="把接口地址改成走本机代理">走本地代理</button>
+      </div>
+      <div class="testresult" id="apiResult"></div>
+
+      <div class="modal-warn">
+        密钥只保存在这台电脑的浏览器里（localStorage），不会发到别处，但是<b>明文</b>存的——
+        如果电脑不是你一个人用，别填。<br><br>
+        <b>点了「测试连接」报"连不上"？</b>多半是 file:// 的跨域限制。双击仓库根目录的启动器最省事；手动的话跑
+        <code>web/本地代理.py</code>（Mac 用 python3，Windows 用 python），然后打开
+        <code>http://127.0.0.1:8765/index.html</code>，再点这个「走本地代理」。
+        注意换了地址相当于换了"来源"，密钥要重填一次。
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="interp.js"></script>
+<script src="lessons.js"></script>
+<script src="lectures.js"></script>
+<script src="problems.js"></script>
+<script src="quiz.js"></script>
+<script src="daily.js"></script>
+<script src="chat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

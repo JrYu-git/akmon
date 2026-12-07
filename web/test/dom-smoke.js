@@ -1,0 +1,703 @@
+/* DOM 冒烟测试：用最小的 DOM 桩把 app.js 的 init() 和聊天流程真跑一遍。
+   node test/dom-smoke.js */
+
+const fs = require('fs');
+const path = require('path');
+
+let failures = 0;
+const checks = [];
+function check(name, fn) { checks.push({ name, fn }); }
+
+/* ---------------- 最小 DOM 桩 ---------------- */
+
+function makeEl(id, tag) {
+  const el = {
+    id: id || '',
+    tagName: (tag || 'div').toUpperCase(),
+    value: '',
+    innerHTML: '',
+    textContent: '',
+    disabled: false,
+    checked: true,   // 真实页面里 ctxCode/ctxErr/ctxLesson 默认都是勾上的
+    style: {},
+    scrollTop: 0,
+    scrollLeft: 0,
+    scrollHeight: 100,
+    selectionStart: 0,
+    selectionEnd: 0,
+    _listeners: {},
+    _attrs: {},
+    _children: [],
+    classList: {
+      _s: new Set(),
+      add(c) { this._s.add(c); },
+      remove(c) { this._s.delete(c); },
+      contains(c) { return this._s.has(c); },
+      toggle(c, force) {
+        if (force === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); }
+        else if (force) this._s.add(c); else this._s.delete(c);
+      }
+    },
+    addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+    removeEventListener() {},
+    getAttribute(k) { return this._attrs[k] === undefined ? null : this._attrs[k]; },
+    setAttribute(k, v) { this._attrs[k] = v; },
+    querySelector(sel) {
+      if (sel === '.bd') {
+        if (!this._bd) this._bd = makeEl('', 'div');
+        return this._bd;
+      }
+      return null;
+    },
+    querySelectorAll() { return []; },
+    closest() { return null; },
+    appendChild(c) { this._children.push(c); return c; },
+    remove() {},
+    focus() {},
+    select() {},
+    setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 20 }; },
+    dispatch(ev, evt) { (this._listeners[ev] || []).forEach(fn => fn.call(this, evt || {})); }
+  };
+  return el;
+}
+
+const els = Object.create(null);
+function el(id) {
+  if (!els[id]) els[id] = makeEl(id);
+  return els[id];
+}
+
+const docListeners = {};
+const selCache = {};
+const documentStub = {
+  readyState: 'complete',
+  documentElement: { requestFullscreen() {} },
+  fullscreenElement: null,
+  getElementById: el,
+  querySelectorAll(sel) {
+    if (selCache[sel]) return selCache[sel];
+    let out = [];
+    if (sel === '.btab') {
+      out = ['out', 'err', 'about'].map(k => { const e = makeEl('', 'div'); e.setAttribute('data-btab', k); return e; });
+    } else if (sel === '.ttab') {
+      out = ['lesson', 'ex', 'quiz', 'teacher', 'bank', 'sandbox'].map(k => { const e = makeEl('', 'div'); e.setAttribute('data-ttab', k); return e; });
+    } else if (sel === '.dbtn') {
+      out = ['continue', 'over', 'into', 'out', 'stop'].map(k => {
+        const e = makeEl('', 'button');
+        e.setAttribute('data-dbg', k);
+        return e;
+      });
+    } else if (sel === '.menu-item') {
+      out = ['file', 'edit', 'view', 'proj', 'build', 'debug', 'tools', 'help'].map(n => {
+        const e = makeEl('', 'div');
+        e.setAttribute('data-menu', n);
+        return e;
+      });
+    }
+    selCache[sel] = out;
+    return out;
+  },
+  querySelector() { return null; },
+  addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+  createElement(tag) { return makeEl('', tag); },
+  execCommand() { return true; },
+  body: { appendChild() {} }
+};
+
+const store = {};
+globalThis.window = globalThis;
+globalThis.document = documentStub;
+globalThis.localStorage = {
+  getItem(k) { return store[k] === undefined ? null : store[k]; },
+  setItem(k, v) { store[k] = String(v); },
+  removeItem(k) { delete store[k]; }
+};
+globalThis.Blob = function () {};
+globalThis.URL = { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} };
+globalThis.location = { protocol: 'file:', search: '', href: 'file:///x/index.html' };
+
+/* ---------------- 静态一致性 ---------------- */
+
+check('index.html 引入了所有脚本', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const need = ['interp.js', 'lessons.js', 'lectures.js', 'problems.js', 'quiz.js', 'daily.js', 'chat.js', 'app.js'];
+  const missing = need.filter(f => html.indexOf('src="' + f + '"') < 0);
+  if (missing.length) throw new Error('index.html 没引入: ' + missing.join(', '));
+});
+
+check('index.html 里包含 app.js 引用的所有元素 id', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const ids = new Set();
+  let m;
+  const re = /\$\('([^']+)'\)/g;
+  while ((m = re.exec(app))) ids.add(m[1]);
+  const DYNAMIC = ['lessonSel', 'sbSave', 'sbName', 'dailyProgress', 'dlResult', 'dlHint'];   // 由渲染函数动态生成
+  const missing = [...ids].filter(id => DYNAMIC.indexOf(id) < 0 && html.indexOf('id="' + id + '"') < 0);
+  if (missing.length) throw new Error('index.html 缺少这些 id: ' + missing.join(', '));
+});
+
+/* ---------------- 加载脚本 ---------------- */
+
+require('../interp.js');
+require('../lessons.js');
+require('../lectures.js');
+require('../problems.js');
+require('../quiz.js');
+require('../daily.js');
+require('../chat.js');
+require('../app.js');
+
+const P = globalThis.AppPure;
+
+function key(evt) {
+  (docListeners['keydown'] || []).forEach(fn => fn(Object.assign({ preventDefault() {}, target: els['code'] }, evt)));
+}
+
+/* ---------------- 基础界面 ---------------- */
+
+check('init() 跑通', () => {
+  if (!els['code'].value.includes('int main')) throw new Error('编辑器没初始代码');
+  if (!els['hl'].innerHTML.includes('t-kw')) throw new Error('高亮没生成');
+  if (!els['gutter'].innerHTML.includes('1')) throw new Error('行号没生成');
+  if (!els['teachBody'].innerHTML.includes('第 1 课')) throw new Error('教学面板没渲染');
+  if (!els['apiPreset'].innerHTML.includes('DeepSeek')) throw new Error('服务商列表没填');
+});
+
+check('Ctrl+F5 运行出 Hello, World!', () => {
+  key({ ctrlKey: true, key: 'F5' });
+  const body = els['cwBody'].innerHTML;
+  if (!body.includes('Hello, World!')) throw new Error('控制台没有输出：' + body.slice(0, 120));
+  if (!els['consoleWin'].classList.contains('show')) throw new Error('控制台没打开');
+});
+
+check('Ctrl+Shift+B 只生成', () => {
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  if (!els['paneOut'].innerHTML.includes('1 成功')) throw new Error('没有生成成功汇总');
+});
+
+check('未声明变量在"生成"阶段就被拦下，并给出"问老师"入口', () => {
+  els['code'].value = '#include <stdio.h>\n\nint main(void)\n{\n    printf("%d\\n", y);\n    return 0;\n}\n';
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  const err = els['paneErr'].innerHTML;
+  if (!err.includes('没有声明过')) throw new Error('没报未声明：' + err);
+  if (!err.includes('data-jump="5"')) throw new Error('没指向第 5 行');
+  if (!err.includes('data-ask="error"')) throw new Error('错误列表里没有"问老师"入口');
+});
+
+check('切课会换文件、换代码、换内容', () => {
+  const sel = els['lessonSel'];
+  const h = (sel._listeners['change'] || [])[0];
+  if (!h) throw new Error('下拉框没绑 change');
+  sel.value = '5';
+  h.call(sel, {});
+  if (!els['tabFileName'].textContent.includes('loop')) throw new Error('文件名没换');
+  if (!els['code'].value.includes('1..100 的和')) throw new Error('代码没换');
+});
+
+/* ---------------- 聊天 ---------------- */
+
+const teacherTab = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'teacher');
+
+check('点"问老师"能打开聊天面板', () => {
+  teacherTab.dispatch('click', {});
+  if (els['chatPane'].style.display !== 'flex') throw new Error('chatPane 没显示，实际：' + els['chatPane'].style.display);
+  if (els['teachBody'].style.display !== 'none') throw new Error('课程面板没藏起来');
+  if (!els['chatLog'].innerHTML.includes('askbtn')) throw new Error('空状态没有快捷按钮');
+});
+
+check('没配置接口时，提问会弹设置窗而不是乱发请求', () => {
+  let called = false;
+  globalThis.fetch = () => { called = true; return Promise.resolve(new Response('{}')); };
+  els['chatText'].value = '为什么是 3 不是 3.5？';
+  els['chatSend'].dispatch('click', {});
+  if (called) throw new Error('没配置就发请求了');
+  if (!els['apiModal'].classList.contains('show')) throw new Error('没有弹出配置窗');
+});
+
+check('配好之后能真的发请求，并显示流式回答', async () => {
+  store['cc2010.api'] = JSON.stringify({
+    preset: 'deepseek', baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat', apiKey: 'sk-test'
+  });
+
+  let seenUrl = '';
+  let seenBody = null;
+  globalThis.fetch = (url, opts) => {
+    seenUrl = url;
+    seenBody = JSON.parse(opts.body);
+    const sse = 'data: {"choices":[{"delta":{"content":"因为 7/2 "}}]}\n\n' +
+      'data: {"choices":[{"delta":{"content":"是两个 int 相除，"}}]}\n\n' +
+      'data: {"choices":[{"delta":{"content":"小数被砍掉。"}}]}\n\n' +
+      'data: [DONE]\n\n';
+    return Promise.resolve(new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+  };
+
+  els['chatText'].value = '为什么是 3 不是 3.5？';
+  els['chatSend'].dispatch('click', {});
+  await new Promise(r => setTimeout(r, 60));
+
+  if (seenUrl !== 'https://api.deepseek.com/v1/chat/completions') throw new Error('地址不对：' + seenUrl);
+  if (!seenBody.stream) throw new Error('没用流式');
+  if (seenBody.messages[0].role !== 'system') throw new Error('没有 system prompt');
+  const userMsg = seenBody.messages[seenBody.messages.length - 1].content;
+  if (!userMsg.includes('1..100 的和')) throw new Error('请求里没带上当前代码');
+  if (!userMsg.includes('第 5 课')) throw new Error('请求里没带上课程');
+
+  const bubbles = els['chatLog']._children;
+  const last = bubbles[bubbles.length - 1];
+  if (!last._bd.innerHTML.includes('两个 int 相除')) throw new Error('回答没显示：' + last._bd.innerHTML);
+  if (last.className.indexOf('ai') < 0) throw new Error('气泡角色不对');
+});
+
+check('接口报 401 时显示人话', async () => {
+  globalThis.fetch = () => Promise.resolve(new Response('{"error":"invalid api key"}', {
+    status: 401, headers: { 'content-type': 'application/json' }
+  }));
+  els['chatText'].value = '再问一次';
+  els['chatSend'].dispatch('click', {});
+  await new Promise(r => setTimeout(r, 60));
+
+  const bubbles = els['chatLog']._children;
+  const last = bubbles[bubbles.length - 1];
+  if (last.className.indexOf('err') < 0) throw new Error('没标成错误气泡');
+  if (!last._bd.innerHTML.includes('密钥')) throw new Error('没说是密钥问题：' + last._bd.innerHTML);
+});
+
+check('回答里的代码块能渲染，HTML 被转义', () => {
+  const h = P.fmtReply('这样改：\n```c\nint a = 7 / 2.0;\n```\n注意 <script> 不会被执行');
+  if (!h.includes('<pre>int a = 7 / 2.0;</pre>')) throw new Error('代码块没包成 pre：' + h);
+  if (h.includes('<script>')) throw new Error('没有转义，存在 XSS 风险');
+  if (!h.includes('&lt;script&gt;')) throw new Error('转义结果不对：' + h);
+  if (!P.fmtReply('**重点**').includes('<b>重点</b>')) throw new Error('粗体没处理');
+});
+
+/* ---------------- 题库 ---------------- */
+
+const bankTab = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'bank');
+
+check('题库能打开，按章节分组', () => {
+  globalThis.open = () => {};
+  bankTab.dispatch('click', {});
+  if (els['bankPane'].style.display !== 'flex') throw new Error('题库面板没显示');
+  const h = els['bankList'].innerHTML;
+  if (!h.includes('第 5 章')) throw new Error('没有第 5 章分组');
+  const expectTotal = globalThis.PROBLEMS.meta.totalAll;
+  if (!h.includes('共 <b>' + expectTotal + '</b>')) {
+    throw new Error('总数不对，应为 ' + expectTotal + '：' + (h.match(/共 <b>\d+<\/b>/) || [''])[0]);
+  }
+  if (!h.includes('按知识点')) throw new Error('没有知识点分组');
+  if (!h.includes('bk-div')) throw new Error('没有"精选/扩展"分隔');
+  if (!h.includes('data-more="ch5"')) throw new Error('题多的章节没有"再显示 150 题"按钮');
+  if (!h.includes('P5703')) throw new Error('没渲染出题目');
+  if (!h.includes('bk-note')) throw new Error('缺少"指针/文件没有题"的说明块');
+});
+
+check('题库搜索能过滤', () => {
+  const q = els['bankQ'];
+  const h = (q._listeners['input'] || [])[0];
+  if (!h) throw new Error('搜索框没绑 input');
+  q.value = 'P5703';
+  h.call(q, {});
+  const html = els['bankList'].innerHTML;
+  if (!html.includes('P5703')) throw new Error('搜到的东西没了');
+  if (html.includes('P5740')) throw new Error('没过滤掉别的题');
+  q.value = '';
+  h.call(q, {});
+});
+
+check('标记已做会存进 localStorage', () => {
+  const list = els['bankList'];
+  const h = (list._listeners['click'] || [])[0];
+  if (!h) throw new Error('题库没绑点击');
+  h({ target: { closest: (sel) => sel === '[data-done]' ? { getAttribute: () => 'P5703' } : null } });
+  const raw = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!raw.bank || !raw.bank.done || !raw.bank.done['P5703']) throw new Error('没存进 done');
+  if (!els['bankList'].innerHTML.includes('bk-row done')) throw new Error('界面没标成已完成');
+});
+
+check('"写"按钮把模板放进编辑器，带题号', () => {
+  const list = els['bankList'];
+  const h = (list._listeners['click'] || [])[0];
+  h({ target: { closest: (sel) => sel === '[data-write]' ? { getAttribute: () => 'P5703' } : null } });
+  const code = els['code'].value;
+  if (!code.includes('P5703')) throw new Error('模板里没有题号：' + code.slice(0, 80));
+  if (!code.includes('luogu.com.cn/problem/P5703')) throw new Error('模板里没有题面链接');
+  if (!code.includes('int main')) throw new Error('模板不完整');
+});
+
+/* ---------------- 自测题库 / 知识地图 ---------------- */
+
+const quizTab = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'quiz');
+const teachClick = () => (els['teachBody']._listeners['click'] || [])[0];
+
+function fakeClick(sel, payload) {
+  teachClick()({
+    target: {
+      closest: (q) => (q === sel ? payload : null)
+    }
+  });
+}
+
+check('自测页默认是"今日 5 题"', () => {
+  quizTab.dispatch('click', {});
+  const h = els['teachBody'].innerHTML;
+  if (!h.includes('今日 5 题')) throw new Error('没有每日块');
+  if (!h.includes('dl-task')) throw new Error('没有代码题');
+  const cards = (h.match(/class="qcard"/g) || []).length;
+  if (cards < 3) throw new Error('题目不够 3 道，实际 ' + cards);
+  if (!h.includes('data-stage="0"')) throw new Error('没有阶段选择');
+});
+
+check('每日代码题：起始代码不通过，打印出期望输出就通过', () => {
+  const task = globalThis.AppPure.todayTask();
+  if (!task) throw new Error('今天没有代码题');
+  els['code'].value = task.starter;
+  (els['teachBody']._listeners['click'] || [])[0]({
+    target: { closest: (q) => (q === '[data-checktask]' ? {} : null) }
+  });
+  if (!els['dlResult'].innerHTML) throw new Error('检查后没有任何反馈');
+
+  const esc1 = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+  els['code'].value = '#include <stdio.h>\nint main(void){ printf("' + esc1(task.expect) + '"); return 0; }';
+  (els['teachBody']._listeners['click'] || [])[0]({
+    target: { closest: (q) => (q === '[data-checktask]' ? {} : null) }
+  });
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.daily || !saved.daily.taskPassed) throw new Error('通过后没记下来：' + els['dlResult'].innerHTML.slice(0, 120));
+});
+
+check('能切到全部题库再切回来', () => {
+  const click = (els['teachBody']._listeners['click'] || [])[0];
+  click({ target: { closest: (q) => (q === '[data-qview]' ? { getAttribute: () => 'bank' } : null) } });
+  if (!els['teachBody'].innerHTML.includes('qz-f')) throw new Error('没切到题库');
+  click({ target: { closest: (q) => (q === '[data-qview]' ? { getAttribute: () => 'daily' } : null) } });
+  if (!els['teachBody'].innerHTML.includes('今日 5 题')) throw new Error('没切回每日');
+});
+
+check('自测题库能打开，默认按本章筛选', () => {
+  const click = (els['teachBody']._listeners['click'] || [])[0];
+  click({ target: { closest: (q) => (q === '[data-qview]' ? { getAttribute: () => 'bank' } : null) } });
+  quizTab.dispatch('click', {});
+  const h = els['teachBody'].innerHTML;
+  const total = globalThis.AppPure.allQuiz().length;
+  if (!h.includes('共 <b>' + total + '</b>')) throw new Error('总数不对，应为 ' + total);
+  if (!h.includes('qcard')) throw new Error('没有题目卡片');
+  if (!h.includes('qz-f')) throw new Error('没有筛选按钮');
+});
+
+check('切到"全部"能看到所有题', () => {
+  fakeClick('[data-qf]', { getAttribute: () => 'all' });
+  const h = els['teachBody'].innerHTML;
+  const total = globalThis.AppPure.allQuiz().length;
+  const n = (h.match(/class="qcard"/g) || []).length;
+  if (n !== total) throw new Error('全部应为 ' + total + ' 张卡片，实际 ' + n);
+});
+
+function answerQuestion(qid, pick) {
+  const card = makeEl('', 'div');
+  card.setAttribute('data-qid', qid);
+  const optEls = [0, 1, 2, 3].map(i => {
+    const e = makeEl('', 'div');
+    e.setAttribute('data-opt', String(i));
+    return e;
+  });
+  const expEl = makeEl('', 'div');
+  card.querySelectorAll = () => optEls;
+  card.querySelector = (sel) => (sel === '.qexp' ? expEl : null);
+  const optStub = makeEl('', 'div');
+  optStub.setAttribute('data-opt', String(pick));
+  optStub.closest = (sel) => (sel === '.qcard' ? card : null);
+  teachClick()({ target: { closest: (s2) => (s2 === '.qopt' ? optStub : null) } });
+  return expEl;
+}
+
+function savedQuiz() {
+  return JSON.parse(globalThis.localStorage.getItem('cc2010.v1')).quiz || { answers: {} };
+}
+
+check('答题会记录、显示解析', () => {
+  const all = globalThis.AppPure.allQuiz();
+  const done = savedQuiz().answers;
+  const q = all.find(x => done[x.id] === undefined);
+  const expEl = answerQuestion(q.id, 0);
+
+  if (savedQuiz().answers[q.id] !== 0) throw new Error('答案没存进去');
+  if (!expEl.innerHTML) throw new Error('解析没显示');
+  if (q.answer !== 0 && expEl.innerHTML.indexOf('不对') < 0) throw new Error('答错没提示：' + expEl.innerHTML);
+});
+
+check('"老师强调"能单独筛出来', () => {
+  quizTab.dispatch('click', {});
+  fakeClick('[data-qf]', { getAttribute: () => 'emp' });
+  const n = (els['teachBody'].innerHTML.match(/class="qcard"/g) || []).length;
+  const expect = globalThis.AppPure.allQuiz().filter(x => x.cat === '老师强调').length;
+  if (n !== expect) throw new Error('应为 ' + expect + ' 张，实际 ' + n);
+});
+
+check('错题本能筛出错题', () => {
+  const all = globalThis.AppPure.allQuiz();
+  const done = savedQuiz().answers;
+  const q = all.find(x => done[x.id] === undefined);
+  answerQuestion(q.id, (q.answer + 1) % 4);
+
+  fakeClick('[data-qf]', { getAttribute: () => 'wrong' });
+  const n = (els['teachBody'].innerHTML.match(/class="qcard"/g) || []).length;
+  if (n < 1) throw new Error('错题本里没有题');
+});
+
+check('自测"本课"按教材章节筛（第6课=第7章）', () => {
+  const lessonTab2 = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'lesson');
+  lessonTab2.dispatch('click', {});
+  const sel = els['lessonSel'];
+  const h = (sel._listeners['change'] || [])[0];
+  sel.value = '6';
+  h.call(sel, {});
+
+  quizTab.dispatch('click', {});
+  (els['teachBody']._listeners['click'] || [])[0]({
+    target: { closest: (q) => (q === '[data-qf]' ? { getAttribute: () => 'ch' } : null) }
+  });
+  const shown = (els['teachBody'].innerHTML.match(/class="qcard"/g) || []).length;
+  const expect = globalThis.AppPure.allQuiz().filter(x => x.ch === 7).length;
+  if (shown !== expect) throw new Error('第 6 课应筛出第 7 章的 ' + expect + ' 题，实际 ' + shown);
+});
+
+check('第 9、10 课都能真跑', () => {
+  const lessonTab3 = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'lesson');
+  lessonTab3.dispatch('click', {});
+  const sel = els['lessonSel'];
+  const h = (sel._listeners['change'] || [])[0];
+
+  sel.value = '9';
+  h.call(sel, {});
+  if (els['teachBody'].innerHTML.includes('les-warn')) throw new Error('第 9 课不该再有"需真编译器"提示');
+  if (!els['code'].value.includes('struct student')) throw new Error('编辑器里没有结构体代码');
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  if (!els['paneOut'].innerHTML.includes('1 成功')) throw new Error('第 9 课生成失败：' + els['paneErr'].innerHTML.slice(0, 200));
+
+  sel.value = '10';
+  h.call(sel, {});
+  if (els['teachBody'].innerHTML.includes('les-warn')) throw new Error('第 10 课不该再有"需真编译器"提示');
+  if (!els['code'].value.includes('fopen')) throw new Error('编辑器里没有文件代码');
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  if (!els['paneOut'].innerHTML.includes('1 成功')) throw new Error('第 10 课生成失败：' + els['paneErr'].innerHTML.slice(0, 200));
+});
+
+check('随机 10 题正好 10 张卡', () => {
+  quizTab.dispatch('click', {});
+  fakeClick('[data-qf]', { getAttribute: () => 'random' });
+  const n = (els['teachBody'].innerHTML.match(/class="qcard"/g) || []).length;
+  if (n !== 10) throw new Error('应该是 10 张，实际 ' + n);
+});
+
+check('知识地图能打开、能跳课', () => {
+  const lessonTab = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'lesson');
+  lessonTab.dispatch('click', {});
+  fakeClick('[data-map]', {});
+  let h = els['teachBody'].innerHTML;
+  if (!h.includes('知识地图')) throw new Error('没进地图');
+  if (!h.includes('map-pt')) throw new Error('没有知识点');
+  if (!h.includes('老师怎么讲的')) throw new Error('没有"老师怎么讲的"这一节');
+  if (!h.includes('苏杭丽')) throw new Error('没有署课时来源');
+
+  fakeClick('[data-goto]', { getAttribute: () => '3' });
+  if (!els['tabFileName'].textContent.includes('ops')) throw new Error('没跳到第 3 课：' + els['tabFileName'].textContent);
+  if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
+});
+
+/* ---------------- 沙盒 + 文件面板 ---------------- */
+
+const sandboxTab = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'sandbox');
+
+check('沙盒能打开，有模板', () => {
+  sandboxTab.dispatch('click', {});
+  const h = els['teachBody'].innerHTML;
+  if (!h.includes('九九乘法表')) throw new Error('没有模板');
+  if (!h.includes('猜数字')) throw new Error('模板不全');
+  if (!h.includes('sbSave')) throw new Error('没有保存按钮');
+});
+
+check('沙盒模板不会覆盖当前课的代码', () => {
+  const lessonTab4 = selCache['.ttab'].find(t => t.getAttribute('data-ttab') === 'lesson');
+  lessonTab4.dispatch('click', {});
+  const sel = els['lessonSel'];
+  const h = (sel._listeners['change'] || [])[0];
+  sel.value = '5';
+  h.call(sel, {});
+  const before = els['code'].value;
+
+  sandboxTab.dispatch('click', {});
+  (els['teachBody']._listeners['click'] || [])[0]({
+    target: { closest: (q) => (q === '[data-tpl]' ? { getAttribute: () => '0' } : null) }
+  });
+  if (!els['tabFileName'].textContent.includes('sandbox')) throw new Error('没切到 sandbox.c');
+  if (els['code'].value === before) throw new Error('模板没载入');
+
+  lessonTab4.dispatch('click', {});
+  sel.value = '5';
+  h.call(sel, {});
+  if (els['code'].value !== before) throw new Error('切回第 5 课，原代码被模板覆盖了');
+});
+
+check('点模板会把代码放进编辑器', () => {
+  (els['teachBody']._listeners['click'] || [])[0]({
+    target: { closest: (q) => (q === '[data-tpl]' ? { getAttribute: () => '0' } : null) }
+  });
+  if (!els['code'].value.includes('for (i = 1; i <= 9; i++)')) throw new Error('没载入九九乘法表');
+});
+
+check('保存到"我的作品"会写进 localStorage', () => {
+  el('sbName').value = '我的测试片段';
+  const btn = el('sbSave');
+  const h = (btn._listeners['click'] || [])[0];
+  if (!h) throw new Error('保存按钮没绑定');
+  h.call(btn, {});
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.snippets || !saved.snippets.length) throw new Error('没存进 snippets');
+  if (saved.snippets[0].name !== '我的测试片段') throw new Error('名字不对');
+});
+
+check('写文件的程序跑完，文件出现在「文件」面板', () => {
+  els['code'].value = '#include <stdio.h>\nint main(void){ FILE *fp=fopen("demo.txt","w"); fprintf(fp,"hi"); fclose(fp); return 0; }';
+  key({ ctrlKey: true, key: 'F5' });
+  const box = els['paneFiles'].innerHTML;
+  if (box.indexOf('demo.txt') < 0) throw new Error('文件面板里没有 demo.txt：' + box.slice(0, 120));
+  if (box.indexOf('data-exp=') < 0) throw new Error('没有导出按钮');
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.vdisk || saved.vdisk['demo.txt'] !== 'hi') throw new Error('虚拟磁盘没存下来');
+});
+
+/* ---------------- 调试器 ---------------- */
+
+const DBG_SRC = [
+  '#include <stdio.h>',
+  'int add(int a, int b)',
+  '{',
+  '    return a + b;',
+  '}',
+  'int main(void)',
+  '{',
+  '    int i;',
+  '    int s = 0;',
+  '    for (i = 0; i < 3; i++)',
+  '    {',
+  '        s = add(s, i);',
+  '    }',
+  '    printf("%d\\n", s);',
+  '    return 0;',
+  '}',
+  ''
+].join('\n');
+
+check('stepIndex：跳过 / 进入 / 跳出 的语义', () => {
+  const trace = [
+    { line: 1, depth: 1 },   // 0 main
+    { line: 2, depth: 1 },   // 1 main 里调用
+    { line: 3, depth: 2 },   // 2 进入函数
+    { line: 4, depth: 2 },   // 3 函数里
+    { line: 5, depth: 1 },   // 4 回到 main
+    { line: 6, depth: 1 }    // 5 main 下一句
+  ];
+  if (P.stepIndex(trace, 1, 'into') !== 2) throw new Error('into 应该是下一句');
+  if (P.stepIndex(trace, 1, 'over') !== 4) throw new Error('over 应该跳过函数体到第 5 行那句');
+  if (P.stepIndex(trace, 3, 'out') !== 4) throw new Error('out 应该回到调用者的下一步');
+  if (P.stepIndex(trace, 5, 'over') !== -1) throw new Error('最后一步之后应该是 -1');
+  if (P.stepIndex([], 0, 'into') !== -1) throw new Error('空轨迹应该是 -1');
+});
+
+check('F10 开始调试，停在第一句', () => {
+  els['code'].value = DBG_SRC;
+  els['code'].selectionStart = 0;
+  key({ key: 'F10' });
+  const pos = els['dbgPos'].textContent;
+  if (!/第 1 \//.test(pos)) throw new Error('没有停在第 1 步：' + pos);
+  if (!els['bottomPane'].classList.contains('debug')) throw new Error('底部面板没变高');
+  if (els['paneDbg'].style.display !== 'flex') throw new Error('调试面板没显示');
+  if (!els['dbgVars'].innerHTML) throw new Error('变量表是空的');
+  if (els['dbgLine'].style.display !== 'block') throw new Error('当前行高亮没显示');
+});
+
+check('单步跳过会跳过函数体（不进 add）', () => {
+  // 从第 1 步走到调用那一句
+  for (let i = 0; i < 3; i++) key({ key: 'F10' });
+  let pos = els['dbgPos'].textContent;
+  if (!pos.includes('第 12 行')) throw new Error('没走到调用那一句：' + pos);
+  key({ key: 'F10' });   // over
+  pos = els['dbgPos'].textContent;
+  if (!/· main\(\)/.test(pos)) throw new Error('跳过后应该还在 main：' + pos);
+  if (pos.includes('第 4 行')) throw new Error('不该停在 add 的 return 上：' + pos);
+});
+
+check('单步进入会进到 add 里面，跳出能回来', () => {
+  // 重新开始，走到调用那一句，然后 F11
+  key({ key: 'F11' });          // 当前不在 add，F11 = 进入
+  let pos = els['dbgPos'].textContent;
+  if (!pos.includes('· add()')) {
+    // 可能已经在 add 里，先退回 main 再试
+    throw new Error('没进到 add：' + pos);
+  }
+  key({ key: 'F11', shiftKey: true });   // 跳出
+  pos = els['dbgPos'].textContent;
+  if (!pos.includes('· main()')) throw new Error('没有跳回 main：' + pos);
+});
+
+check('断点：点行号设红点，F5 直接跑过去', () => {
+  // 先停掉，重新从第一句开始，这样断点才在后面
+  key({ key: 'F5', shiftKey: true });
+  key({ key: 'F10' });
+  if (!/第 1 \//.test(els['dbgPos'].textContent)) throw new Error('没重新开始：' + els['dbgPos'].textContent);
+
+  const clicks = els['gutter']._listeners['click'] || [];
+  if (!clicks.length) throw new Error('行号没绑点击事件');
+  const st = els['code'].scrollTop || 0;
+  clicks[0]({ clientY: 6 + (12 - 1) * 18 + 2 - st });   // 点第 12 行（调用 add 那一句）
+  if (els['gutter'].innerHTML.indexOf('ln-bp') < 0) throw new Error('断点没有显示在行号上');
+
+  key({ key: 'F5' });                                    // 继续到断点
+  const pos = els['dbgPos'].textContent;
+  if (!pos.includes('第 12 行')) throw new Error('没有停在断点：' + pos);
+});
+
+check('再点一下取消断点，F5 就能跑到结束', () => {
+  const clicks = els['gutter']._listeners['click'] || [];
+  const st = els['code'].scrollTop || 0;
+  clicks[0]({ clientY: 6 + (12 - 1) * 18 + 2 - st });     // 取消第 12 行的断点
+  if (els['gutter'].innerHTML.indexOf('ln-bp') >= 0) throw new Error('断点没取消掉');
+
+  key({ key: 'F5' });
+  if (!els['dbgPos'].textContent.includes('调试结束')) {
+    throw new Error('没结束：' + els['dbgPos'].textContent);
+  }
+  if (!els['paneOut'].innerHTML.includes('调试运行结束')) {
+    throw new Error('输出面板没有汇总：' + els['paneOut'].innerHTML.slice(0, 100));
+  }
+});
+
+check('Shift+F5 停止调试，界面恢复', () => {
+  key({ key: 'F10' });                       // 重新进入调试
+  if (els['dbgLine'].style.display !== 'block') throw new Error('没进入调试');
+  key({ key: 'F5', shiftKey: true });        // 停止
+  if (els['dbgLine'].style.display !== 'none') throw new Error('高亮没清掉');
+  if (!els['dbgPos'].textContent.includes('停止')) throw new Error('状态没更新：' + els['dbgPos'].textContent);
+  if (els['bottomPane'].classList.contains('debug') && els['paneDbg'].style.display === 'flex') {
+    // 面板还开着是正常的（可以看最后状态），只要不再是调试中
+  }
+});
+
+/* ---------------- 跑 ---------------- */
+
+(async () => {
+  for (const c of checks) {
+    try {
+      await c.fn();
+      console.log('ok    ' + c.name);
+    } catch (e) {
+      failures++;
+      console.log('FAIL  ' + c.name + '\n      ' + e.message);
+    }
+  }
+  console.log('\n' + (failures ? ('失败 ' + failures + ' 项') : '全部通过'));
+  process.exit(failures ? 1 : 0);
+})();

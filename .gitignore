@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+desktop.ini
+*.lnk
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node（只有测试用到，不需要提交依赖）
+node_modules/
+package-lock.json
+
+# 本地杂项
+*.log
+*.tmp
+.tmp/
