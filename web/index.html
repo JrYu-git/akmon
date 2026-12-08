@@ -122,6 +122,7 @@
           <div id="guides"></div>
           <div id="wavy"></div>
           <div id="brackets"></div>
+          <div id="marker"></div>
           <div id="dbgLine" style="display:none"></div>
           <pre id="hl"></pre>
           <textarea id="code" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
@@ -163,6 +164,7 @@
           <label class="chip"><input type="checkbox" id="ctxCode" checked> 代码</label>
           <label class="chip"><input type="checkbox" id="ctxErr" checked> 报错</label>
           <label class="chip"><input type="checkbox" id="ctxLesson" checked> 课程</label>
+          <label class="chip" title="老师讲课时可以划重点、也可以反问你"><input type="checkbox" id="ctxInteractive" checked> 交互</label>
           <span class="sp"></span>
           <button class="mini" id="chatStop" style="display:none">停止</button>
           <button class="mini" id="chatClear">清空</button>
@@ -295,6 +297,12 @@
 「解决方案资源管理器」：左边那棵树是真的文件列表（每课一个 .c，加上你自己新建的）。
   点文件名切换；右键节点弹出菜单——项目上可以「新建项」，文件上可以「重命名 / 删除 / 生成」。
 
+「练习」怎么用：每题四个按钮——看思路 / 看答案 / 载入模板 / 检查输出。
+  写完点「检查输出」，它把程序跑一遍比对样例，对了会自动打勾。
+
+问老师右上角有个「交互」开关：开着的时候，老师会在你的代码上划荧光笔（[高亮 3-5]），
+  讲完还会反问你一个问题（下面出现输入框），你答完它接着讲。不想被问就关掉。
+
 「沙盒」怎么用：右边切到「沙盒」，8 个模板点一下就能载入，随便改随便跑；
 写好的东西起个名字存下来，下次还在。沙盒代码放在自己的 sandbox.c 里，不会覆盖课程代码。
 
@@ -390,6 +398,9 @@
   <div class="ctx-item" data-ctx="copy">复制</div>
   <div class="ctx-item" data-ctx="paste">粘贴</div>
   <div class="ctx-sep"></div>
+  <div class="ctx-item" data-ctx="mark">荧光笔：划选中行</div>
+  <div class="ctx-item" data-ctx="unmark">荧光笔：擦掉</div>
+  <div class="ctx-sep"></div>
   <div class="ctx-item" data-ctx="comment">注释 / 取消注释</div>
   <div class="ctx-item" data-ctx="selectall">全选</div>
   <div class="ctx-sep"></div>
@@ -401,6 +412,7 @@
 <script src="interp.js"></script>
 <script src="lessons.js"></script>
 <script src="lessons-extra.js"></script>
+<script src="exercises.js"></script>
 <script src="lectures.js"></script>
 <script src="problems.js"></script>
 <script src="quiz.js"></script>

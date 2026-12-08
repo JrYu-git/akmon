@@ -172,24 +172,98 @@
     return h;
   }
 
+  function exDetail(key) {
+    var map = root.EX_DETAIL || {};
+    var d = map[key];
+    if (d) return d;
+    // 老数据：只有 hint
+    var parts = String(key).split('-');
+    var L = null;
+    for (var i = 0; i < root.LESSONS.length; i++) {
+      if (String(root.LESSONS[i].id) === parts[0]) { L = root.LESSONS[i]; break; }
+    }
+    var ex = L && L.exercises ? L.exercises[parseInt(parts[1], 10)] : null;
+    return ex ? { think: ex.hint || '', answer: '' } : {};
+  }
+
   function exHTML(lesson, state) {
     var h = '<div class="les-title" style="font-size:13.5px">第 ' + lesson.id + ' 课练习</div>' +
-      '<div class="les-sub">点方框标记完成；带「试」的会载入起始代码到编辑器。</div>';
+      '<div class="les-sub">点方框标记完成。每题都能「看思路」「看答案」「载入模板」；能判分的点「检查输出」。</div>';
     for (var i = 0; i < lesson.exercises.length; i++) {
       var ex = lesson.exercises[i];
       var key = lesson.id + '-' + i;
+      var d = exDetail(key);
       var done = !!(state.exDone && state.exDone[key]);
+      var judgeable = !!(d.expect && (d.stdin !== undefined || d.expect !== null));
       h += '<div class="ex-item' + (done ? ' done' : '') + '" data-ex="' + key + '">' +
         '<div class="bx">' + (done ? '✓' : '') + '</div>' +
         '<div class="tt">' + esc(ex.t) +
-        (ex.hint ? '<div class="hint">提示：' + esc(ex.hint) + '</div>' : '') + '</div>' +
-        (ex.starter ? '<div class="go" data-starter="' + key + '">试</div>' : '') +
-        '</div>';
+        '<div class="ex-act">' +
+        '<span class="exbtn" data-exa="think:' + key + '">看思路</span>' +
+        (d.answer ? '<span class="exbtn" data-exa="answer:' + key + '">看答案</span>' : '') +
+        '<span class="exbtn" data-exa="load:' + key + '">载入模板</span>' +
+        (judgeable ? '<span class="exbtn" data-exa="judge:' + key + '">检查输出</span>' : '') +
+        '</div>' +
+        '<div class="ex-detail" id="exd-' + key + '"></div>' +
+        '</div></div>';
     }
     h += '<div style="margin-top:12px;color:#666;font-size:11.5px">' +
-      '写完后按 Ctrl+F5 跑，看输出对不对。卡住就把代码贴给我。</div>';
+      '写完后按 Ctrl+Enter（或点工具栏 ▶）跑，看输出对不对。卡住就把代码贴给老师。</div>';
     return h;
   }
+
+  function exAction(kind, key) {
+    var box = $('exd-' + key);
+    var d = exDetail(key);
+    if (!box || !d) return;
+
+    if (kind === 'load') {
+      if (!d.starter) { toast('这题没有模板，直接写吧'); return; }
+      openFile('practice.c', d.starter);
+      toast('模板已载入 practice.c');
+      return;
+    }
+
+    if (kind === 'judge') {
+      var r;
+      try {
+        r = window.MiniC.run(codeEl.value, { input: d.stdin || '', files: state.vdisk });
+      } catch (err) {
+        box.className = 'ex-detail show bad';
+        box.innerHTML = '模拟器出错：' + esc(err.message);
+        return;
+      }
+      syncDisk(r.files);
+      box.className = 'ex-detail show';
+      if (!r.ok) {
+        box.innerHTML = '<b style="color:#b3261e">程序没跑起来</b>：第 ' + r.error.line + ' 行 ' + esc(r.error.cError);
+        return;
+      }
+      var got = normalizeOut(r.out, true);
+      var want = normalizeOut(d.expect, true);
+      if (got === want) {
+        state.exDone[key] = true;
+        saveState();
+        var item = document.querySelector('[data-ex="' + key + '"]');
+        if (item) { item.classList.add('done'); var bx = item.querySelector('.bx'); if (bx) bx.textContent = '✓'; }
+        box.innerHTML = '<b style="color:#1a7f37">✓ 通过</b>　输出和样例一致。';
+      } else {
+        box.innerHTML = '<b style="color:#b3261e">还不对</b><br>期望：<pre>' + esc(d.expect) +
+          '</pre>你的输出：<pre>' + esc(r.out || '（没有输出）') + '</pre>';
+      }
+      return;
+    }
+
+    var open = box.classList.contains('show') && box.getAttribute('data-kind') === kind;
+    if (open) { box.classList.remove('show'); box.innerHTML = ''; return; }
+    box.className = 'ex-detail show';
+    box.setAttribute('data-kind', kind);
+    box.innerHTML = kind === 'answer'
+      ? '<b>参考解</b><pre>' + esc(d.answer || '') + '</pre>'
+      : '<b>思路</b><p>' + (d.think || exDetail(key).think || '暂无') + '</p>' +
+        (d.answer ? '<p class="muted">先自己写，写不下去再点「看答案」。</p>' : '');
+  }
+
 
   /* ---------- 自测题库 ----------
      quiz.js 是主题库；lessons.js 里每课原有的 3 题作为补充一起进来。 */
@@ -643,6 +717,9 @@
     quizHTML: quizHTML, mapHTML: mapHTML, allQuiz: allQuiz,
     todayTask: function () { return dailyTask(); }, normalizeOut: normalizeOut, buildDaily: buildDaily,
     renderTree: renderTree, openFile: openFile, newFile: newFile, renameFile: renameFile,
+    exAction: exAction, exDetail: exDetail,
+    markLines: markLines, clearMarks: clearMarks, applyChatMarkers: applyChatMarkers,
+    stripMarkers: stripMarkers,
     deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
     recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
     fmtReply: fmtReply, stepIndex: stepIndex, nextBreakpoint: nextBreakpoint
@@ -1176,6 +1253,8 @@
       }
       else if (act === 'comment') { toggleComment(); }
       else if (act === 'selectall') { codeEl.focus(); codeEl.select(); }
+      else if (act === 'mark') { markSelection(); }
+      else if (act === 'unmark') { clearMarks(); toast('荧光笔擦掉了'); }
       else if (act === 'gotoline') {
         var n = parseInt(window.prompt('跳到第几行？（1 - ' + codeEl.value.split('\n').length + '）', '1'), 10);
         if (n > 0) jumpTo(n);
@@ -2489,6 +2568,85 @@
     return '生成报错';
   }
 
+  /* ---------- 荧光笔（在代码上划重点） ---------- */
+
+  function clearMarks() {
+    var box = $('marker');
+    if (box) box.innerHTML = '';
+  }
+
+  function markLines(from, to, kind) {
+    var box = $('marker');
+    if (!box) return;
+    var lines = codeEl.value.split('\n').length;
+    from = Math.max(1, Math.min(from, lines));
+    to = Math.max(from, Math.min(to, lines));
+    var h = box.innerHTML;
+    for (var ln = from; ln <= to; ln++) {
+      var top = (6 + (ln - 1) * 18 - codeEl.scrollTop).toFixed(1);
+      h += '<div class="mk' + (kind === 'blue' ? ' blue' : '') + '" style="top:' + top + 'px"></div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function markSelection() {
+    var v = codeEl.value;
+    var a = codeEl.selectionStart, b = codeEl.selectionEnd;
+    if (a === b) { toast('先选中几行再划'); return; }
+    var from = v.slice(0, a).split('\n').length;
+    var to = v.slice(0, b).split('\n').length;
+    clearMarks();
+    markLines(from, to);
+    toast('划了第 ' + from + ' 到 ' + to + ' 行');
+  }
+
+  // 老师的回答里可以用 [高亮 3-5] 指定要划哪几行、[问]…[问] 反问他一个问题
+  function applyChatMarkers(text) {
+    if (!$('ctxInteractive') || !$('ctxInteractive').checked) return '';
+    var marks = [];
+    var re = /\[高亮\s*(\d+)\s*(?:[-–~]\s*(\d+))?\]/g;
+    var m;
+    while ((m = re.exec(text))) {
+      marks.push({ from: parseInt(m[1], 10), to: parseInt(m[2] || m[1], 10) });
+    }
+    if (marks.length) {
+      clearMarks();
+      for (var i = 0; i < marks.length; i++) markLines(marks[i].from, marks[i].to);
+    }
+    var ask = /\[问\]([\s\S]*?)\[问\]/.exec(text);
+    return ask ? ask[1].trim() : '';
+  }
+
+  function stripMarkers(text) {
+    return String(text || '')
+      .replace(/\[高亮[^\]]*\]/g, '')
+      .replace(/\[问\][\s\S]*?\[问\]/g, '')
+      .replace(/\[问\]/g, '')
+      .trim();
+  }
+
+  function renderAskCard(log, question) {
+    if (!question) return;
+    var box = document.createElement('div');
+    box.className = 'chat-ask';
+    box.innerHTML = '<div class="qa-t">老师问你：</div>' +
+      '<div class="qa-q" style="font-size:12px;line-height:1.6">' + inlineFmt(question) + '</div>' +
+      '<textarea rows="2" placeholder="用自己的话答一句，答错也没关系"></textarea>' +
+      '<div class="qa-act"><button class="mini" data-ask-send="1">回答</button></div>';
+    log.appendChild(box);
+    log.scrollTop = log.scrollHeight;
+    var btn = box.querySelector('[data-ask-send]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var ta = box.querySelector('textarea');
+        var val = ta ? ta.value.trim() : '';
+        if (!val) { toast('先写一句再发'); return; }
+        box.remove();
+        askTeacher('chat', val);
+      });
+    }
+  }
+
   function askTeacher(mode, text) {
     var cfg = state.apiCfg || loadApiCfg();
     state.apiCfg = cfg;
@@ -2549,6 +2707,11 @@
     log.scrollTop = log.scrollHeight;
 
     function finish() {
+      var ask = acc ? applyChatMarkers(acc) : '';
+      /* 有内容才重绘：出错时 err 气泡是 onError 画的，别被覆盖成空白 */
+      if (bd && acc) bd.innerHTML = fmtReply(stripMarkers(acc)) ||
+        '<span style="color:#999">（这次没有内容）</span>';
+      if (ask) renderAskCard(log, ask);
       chat.busy = false;
       chat.handle = null;
       $('chatSend').disabled = false;
@@ -3010,6 +3173,13 @@
           refreshDailyProgressUI();
           markDailyDone();
         }
+        return;
+      }
+
+      var exa = e.target.closest('[data-exa]');
+      if (exa) {
+        var spec = String(exa.getAttribute('data-exa')).split(':');
+        exAction(spec[0], spec.slice(1).join(':'));
         return;
       }
 

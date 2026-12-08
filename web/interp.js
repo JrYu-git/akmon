@@ -475,8 +475,9 @@
       });
 
       if (!this.eat(',')) break;
-      // 新变量可以带自己的星号
-      var t2 = { base: baseType.base, tag: baseType.tag, ptr: baseType.ptr, dims: [] };
+      // 新变量可以带自己的星号：星号只作用于本个声明符，不能从上一个继承
+      // （int *a, b; 里 b 是 int，不是指针）
+      var t2 = { base: baseType.base, tag: baseType.tag, ptr: 0, dims: [] };
       while (this.at('*')) { this.p++; t2.ptr++; }
       name = this.peek().value;
       if (this.peek().type !== 'id') this.error('逗号后面应该是变量名');
@@ -1300,6 +1301,7 @@
           },
           set: function (val) {
             if (b.storage.kind === 'ptr') {
+              if (val && val.s) val = mkPtr(val.s, val.idx, []);
               if (!isPtrVal(val)) {
                 throw CErr('"' + node.name + '" 是"指针"，只能存地址（&x 或数组名），不能存数字', line);
               }
@@ -1314,6 +1316,7 @@
         return this.lvalueOf(node.e, env, node.line);
       case 'index': {
         var target = this.evalExpr(node.arr, env);
+        if (target && target.s) target = mkPtr(target.s, target.idx, []);
         var idxVal = this.evalExpr(node.idx, env);
         if (!isPtrVal(target)) {
           if (typeof target === 'number' && !isPtrVal(target)) {
@@ -1733,6 +1736,10 @@
       var delta = this.toInt(b, line);
       var dims = a.p.dims || [];
       var stride = dims.length ? prodDims(dims) : 1;
+      /* 结构体指针走一步要跨过整个结构体，不是一格 */
+      if (!dims.length && a.p.arr && a.p.arr.kind === 'struct' && a.p.arr.layout) {
+        stride = a.p.arr.layout.size;
+      }
       return mkPtr(a.p.arr, a.p.idx + delta * stride, dims);
     }
     if (isDblVal(a) || isDblVal(b)) return mkDbl(this.toNum(a, line) + this.toNum(b, line));
@@ -1828,6 +1835,9 @@
     }
     var l = this.evalExpr(node.l, env);
     var r = this.evalExpr(node.r, env);
+    /* 结构体数组名参与算术/比较时，按首元素地址处理（s + 5、p < s + 5） */
+    if (l && l.s) l = mkPtr(l.s, l.idx, []);
+    if (r && r.s) r = mkPtr(r.s, r.idx, []);
     return this.binOp(node.op, l, r, node.line);
   };
 

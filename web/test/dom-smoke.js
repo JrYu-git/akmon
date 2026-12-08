@@ -137,7 +137,7 @@ globalThis.location = { protocol: 'file:', search: '', href: 'file:///x/index.ht
 
 check('index.html 引入了所有脚本', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const need = ['interp.js', 'lessons.js', 'lessons-extra.js', 'lectures.js', 'problems.js', 'quiz.js', 'daily.js', 'chat.js', 'app.js'];
+  const need = ['interp.js', 'lessons.js', 'lessons-extra.js', 'exercises.js', 'lectures.js', 'problems.js', 'quiz.js', 'daily.js', 'chat.js', 'app.js'];
   const missing = need.filter(f => html.indexOf('src="' + f + '"') < 0);
   if (missing.length) throw new Error('index.html 没引入: ' + missing.join(', '));
 });
@@ -159,6 +159,7 @@ check('index.html 里包含 app.js 引用的所有元素 id', () => {
 require('../interp.js');
 require('../lessons.js');
 require('../lessons-extra.js');
+require('../exercises.js');
 require('../lectures.js');
 require('../problems.js');
 require('../quiz.js');
@@ -524,6 +525,65 @@ check('知识地图能打开、能跳课', () => {
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
 });
 
+/* ---------------- 练习：思路 / 模板 / 判分 ---------------- */
+
+check('练习能看思路、载入模板', () => {
+  globalThis.AppPure.exAction('think', '1-2');
+  if (!els['exd-1-2'].innerHTML.includes('思路')) throw new Error('思路没渲染');
+
+  globalThis.AppPure.exAction('load', '1-2');
+  if (!els['code'].value.includes('printf')) throw new Error('模板没载入');
+  if (els['tabFileName'].textContent !== 'practice.c') {
+    throw new Error('没切到 practice.c，实际=' + els['tabFileName'].textContent +
+      ' / starter=' + JSON.stringify((globalThis.EX_DETAIL['1-2'] || {}).starter ? 'yes' : 'no'));
+  }
+});
+
+check('练习能自动判分：错→对', () => {
+  // 故意写错
+  els['code'].value = '#include <stdio.h>\nint main(void){ printf("错的\\n"); return 0; }';
+  globalThis.AppPure.exAction('judge', '1-2');
+  if (!els['exd-1-2'].innerHTML.includes('还不对')) throw new Error('错的时候没提示：' + els['exd-1-2'].innerHTML.slice(0, 60));
+
+  // 写对
+  els['code'].value = '#include <stdio.h>\nint main(void){ printf("100%% 正确\\n"); return 0; }';
+  globalThis.AppPure.exAction('judge', '1-2');
+  if (!els['exd-1-2'].innerHTML.includes('通过')) throw new Error('对的时候没标通过：' + els['exd-1-2'].innerHTML.slice(0, 60));
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.exDone || !saved.exDone['1-2']) throw new Error('通过后没记下来');
+});
+
+/* ---------------- 荧光笔 + 交互标记 ---------------- */
+
+check('荧光笔能划、能擦', () => {
+  els['code'].value = 'a\nb\nc\nd\ne';
+  globalThis.AppPure.markLines(2, 4);
+  const n = (els['marker'].innerHTML.match(/class="mk/g) || []).length;
+  if (n !== 3) throw new Error('应该划 3 行，实际 ' + n);
+  globalThis.AppPure.clearMarks();
+  if (els['marker'].innerHTML) throw new Error('没擦干净');
+});
+
+check('老师的 [高亮] 和 [问] 标记能被解析', () => {
+  if (els['ctxInteractive']) els['ctxInteractive'].checked = true;
+  const text = '看第 3 到 5 行 [高亮 3-5]，这里的 i 什么时候变？[问]如果 i 从 0 开始，循环几次？[问]';
+  const ask = globalThis.AppPure.applyChatMarkers(text);
+  if (!ask.includes('循环几次')) throw new Error('没解析出问题：' + ask);
+  const n = (els['marker'].innerHTML.match(/class="mk/g) || []).length;
+  if (n !== 3) throw new Error('高亮行数不对：' + n);
+
+  const clean = globalThis.AppPure.stripMarkers(text);
+  if (clean.includes('高亮') || clean.includes('[问]')) throw new Error('标记没清干净：' + clean);
+  if (!clean.includes('看第 3 到 5 行')) throw new Error('正文被误删');
+});
+
+check('关掉交互开关后不划重点、不反问', () => {
+  if (els['ctxInteractive']) els['ctxInteractive'].checked = false;
+  const ask = globalThis.AppPure.applyChatMarkers('看这里 [高亮 1-3] [问]懂了吗[问]');
+  if (ask) throw new Error('关了还反问');
+  els['ctxInteractive'].checked = true;
+});
+
 /* ---------------- 课程加厚内容 ---------------- */
 
 check('十课都追加了例题，例题块能渲染', () => {
@@ -584,14 +644,14 @@ check('能清空记忆', () => {
 
 check('解决方案树：四层结构 + 十个源文件', () => {
   const html = els['tree'].innerHTML;
+  const files = (html.match(/data-node="file"/g) || []).length;
   const nodes = (html.match(/data-node="/g) || []).length;
-  if (nodes !== 15) throw new Error('节点数不对：' + nodes);   // 解决方案+项目+3个文件夹+10 个文件
+  if (files < 10) throw new Error('文件太少：' + files);
+  if (nodes !== files + 5) throw new Error('节点数不对：' + nodes + '（文件 ' + files + ' + 5 个结构节点）');
   if (!html.includes("data-node=\"solution\"")) throw new Error('没有解决方案节点');
   if (!html.includes('源文件') || !html.includes('头文件') || !html.includes('资源文件')) {
     throw new Error('缺文件夹节点');
   }
-  const files = (html.match(/data-node="file"/g) || []).length;
-  if (files !== 10) throw new Error('文件数不对：' + files);
 });
 
 check('点文件能切换，内容跟着变', () => {
