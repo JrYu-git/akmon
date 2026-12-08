@@ -1635,6 +1635,8 @@
       case 'sizeof': {
         var tgt = node.e;
         while (tgt.k === 'paren') tgt = tgt.e;
+        /* sizeof("abcd") 是 5：字符串字面量的类型是 char[5]，不是指针 */
+        if (tgt.k === 'str') return (tgt.v || '').length + 1;
         if (tgt.k === 'id' && !tgt.__isMacro) {
           var b2 = this.lookup(tgt.name, env, tgt.line);
           if (b2.special) return 4;

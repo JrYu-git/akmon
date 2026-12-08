@@ -1421,3 +1421,65 @@ html, body {
   white-space: nowrap;
 }
 .chat-memo .memo-clear:hover { text-decoration: underline; }
+
+/* ============================================================
+   课程里的例题 / 重点 / 常见错误
+   ============================================================ */
+.ex-block {
+  border: 1px solid #dfe7ef;
+  border-left: 3px solid #4a90d9;
+  border-radius: 3px;
+  background: #fbfdff;
+  padding: 8px 10px;
+  margin: 10px 0;
+}
+.ex-hd {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #16405e;
+  margin-bottom: 5px;
+}
+.ex-task { font-size: 12px; color: #333; margin-bottom: 5px; line-height: 1.6; }
+.ex-think { font-size: 12px; color: #4a5b6a; margin-bottom: 6px; line-height: 1.6; }
+.ex-block pre {
+  margin: 6px 0;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid #e4e9ef;
+  border-radius: 2px;
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+.ex-out { font-size: 11.5px; color: #2e5c3f; margin-top: 5px; }
+.ex-out pre {
+  background: #f4faf5;
+  border-color: #d6e8da;
+  margin-top: 3px;
+}
+.ex-notes { font-size: 11.5px; color: #444; margin-top: 6px; }
+.ex-notes ul { margin: 4px 0 0 16px; padding: 0; }
+.ex-notes li { margin: 2px 0; line-height: 1.55; }
+.ex-act { margin-top: 4px; }
+
+.tip-box {
+  margin-top: 6px;
+  padding: 6px 9px;
+  background: #fffbe8;
+  border-left: 3px solid #e6c34a;
+  font-size: 11.5px;
+  color: #6b5410;
+  line-height: 1.6;
+}
+.tip-box b { color: #8a6d14; margin-right: 6px; }
+.warn-box {
+  margin-top: 6px;
+  padding: 6px 9px;
+  background: #fff5f4;
+  border-left: 3px solid #e06c5a;
+  font-size: 11.5px;
+  color: #7a2e24;
+  line-height: 1.6;
+}
+.warn-box b { color: #a33a2a; margin-right: 6px; }

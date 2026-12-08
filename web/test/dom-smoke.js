@@ -137,7 +137,7 @@ globalThis.location = { protocol: 'file:', search: '', href: 'file:///x/index.ht
 
 check('index.html 引入了所有脚本', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const need = ['interp.js', 'lessons.js', 'lectures.js', 'problems.js', 'quiz.js', 'daily.js', 'chat.js', 'app.js'];
+  const need = ['interp.js', 'lessons.js', 'lessons-extra.js', 'lectures.js', 'problems.js', 'quiz.js', 'daily.js', 'chat.js', 'app.js'];
   const missing = need.filter(f => html.indexOf('src="' + f + '"') < 0);
   if (missing.length) throw new Error('index.html 没引入: ' + missing.join(', '));
 });
@@ -158,6 +158,7 @@ check('index.html 里包含 app.js 引用的所有元素 id', () => {
 
 require('../interp.js');
 require('../lessons.js');
+require('../lessons-extra.js');
 require('../lectures.js');
 require('../problems.js');
 require('../quiz.js');
@@ -521,6 +522,33 @@ check('知识地图能打开、能跳课', () => {
   fakeClick('[data-goto]', { getAttribute: () => '3' });
   if (!els['tabFileName'].textContent.includes('ops')) throw new Error('没跳到第 3 课：' + els['tabFileName'].textContent);
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
+});
+
+/* ---------------- 课程加厚内容 ---------------- */
+
+check('十课都追加了例题，例题块能渲染', () => {
+  const L = globalThis.LESSONS;
+  let exTotal = 0;
+  L.forEach(l => {
+    const exs = (l.sections || []).filter(s => s.ex);
+    exTotal += exs.length;
+  });
+  if (exTotal < 25) throw new Error('例题太少：' + exTotal);
+
+  const html = globalThis.AppPure.lessonHTML(L[6], {});
+  if (!html.includes('ex-block')) throw new Error('例题块没渲染出来');
+  if (!html.includes('data-runcode')) throw new Error('例题没有"载入沙盒"按钮');
+  if (!html.includes('运行结果')) throw new Error('没渲染运行结果');
+});
+
+check('例题都带思路和逐句讲解', () => {
+  const L = globalThis.LESSONS;
+  let miss = 0;
+  L.forEach(l => (l.sections || []).forEach(s => {
+    if (!s.ex) return;
+    if (!s.ex.think || !s.ex.notes || !s.ex.notes.length) miss++;
+  }));
+  if (miss) throw new Error(miss + ' 个例题缺思路或讲解');
 });
 
 /* ---------------- 老师的学生画像 ---------------- */

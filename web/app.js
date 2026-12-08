@@ -135,9 +135,34 @@
 
     for (var s = 0; s < lesson.sections.length; s++) {
       var sec = lesson.sections[s];
+
+      // 例题块：题目 → 思路 → 代码 → 运行结果 → 讲解
+      if (sec.ex) {
+        var ex = sec.ex;
+        h += '<div class="ex-block">';
+        h += '<div class="ex-hd">例 ' + esc(ex.no || (s + 1)) + '　' + esc(ex.title || '') + '</div>';
+        if (ex.task) h += '<div class="ex-task"><b>题目</b>' + ex.task + '</div>';
+        if (ex.think) h += '<div class="ex-think"><b>思路</b>' + ex.think + '</div>';
+        if (ex.code) {
+          h += '<pre>' + esc(ex.code) + '</pre>';
+          h += '<div class="ex-act"><span class="askbtn" data-runcode="' + lesson.id + ':' + s + '">载入沙盒跑一遍</span></div>';
+        }
+        if (ex.out) h += '<div class="ex-out"><b>运行结果</b><pre>' + esc(ex.out) + '</pre></div>';
+        if (ex.notes && ex.notes.length) {
+          h += '<div class="ex-notes"><b>逐句看</b><ul>';
+          for (var n = 0; n < ex.notes.length; n++) h += '<li>' + ex.notes[n] + '</li>';
+          h += '</ul></div>';
+        }
+        h += '</div>';
+        continue;
+      }
+
       h += '<div class="sec"><h4>' + esc(sec.h) + '</h4>';
       h += '<p>' + sec.p + '</p>';
       if (sec.code) h += '<pre>' + esc(sec.code) + '</pre>';
+      if (sec.out) h += '<div class="ex-out"><b>运行结果</b><pre>' + esc(sec.out) + '</pre></div>';
+      if (sec.tip) h += '<div class="tip-box"><b>重点</b>' + sec.tip + '</div>';
+      if (sec.warn) h += '<div class="warn-box"><b>常见错误</b>' + sec.warn + '</div>';
       h += '</div>';
     }
 
@@ -732,6 +757,20 @@
       if (root.LESSONS[i].id === id) return fileNameFor(root.LESSONS[i]);
     }
     return '';
+  }
+
+  var _extraApplied = false;
+  function applyLessonExtra() {
+    if (_extraApplied) return;
+    _extraApplied = true;
+    var E = root.LESSON_EXTRA || {};
+    for (var i = 0; i < root.LESSONS.length; i++) {
+      var L = root.LESSONS[i];
+      var e = E[L.id];
+      if (e && e.sections && e.sections.length) {
+        L.sections = L.sections.concat(e.sections);
+      }
+    }
   }
 
   function initFileModel() {
@@ -2680,6 +2719,7 @@
     gutterEl = $('gutter');
 
     loadState();
+    applyLessonExtra();
     initFileModel();
     initTree();
     renderTree();
@@ -2832,6 +2872,20 @@
           openFile('sandbox.c', tk.starter);
           refreshFileLabels();
           toast('起始代码已放进编辑器，补完空格再点「检查我的输出」');
+        }
+        return;
+      }
+      var rc = e.target.closest('[data-runcode]');
+      if (rc) {
+        var parts = String(rc.getAttribute('data-runcode')).split(':');
+        var Ls = null;
+        for (var li = 0; li < root.LESSONS.length; li++) {
+          if (String(root.LESSONS[li].id) === parts[0]) { Ls = root.LESSONS[li]; break; }
+        }
+        var sec2 = Ls && Ls.sections[parseInt(parts[1], 10)];
+        if (sec2 && sec2.ex && sec2.ex.code) {
+          openFile('sandbox.c', sec2.ex.code);
+          toast('例题已放进沙盒，Ctrl+F5 跑一下');
         }
         return;
       }
