@@ -82,16 +82,16 @@
   <!-- ===== 工具栏 ===== -->
   <div class="toolbar">
     <div class="grip"></div>
-    <div class="tbtn" data-act="new" title="新建文件">▤</div>
-    <div class="tbtn" data-act="loadStarter" title="恢复本课初始代码">↺</div>
-    <div class="tbtn" data-act="saveC" title="导出 .c 文件">⤓</div>
+    <div class="tbtn" data-act="new" title="新建文件"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 1h6l3 3v11H3z" fill="#fff" stroke="#5b7fa5"/><path d="M9 1v3h3" fill="#eef3f8" stroke="#5b7fa5"/><path d="M8 8l.8 1.6 1.8.2-1.3 1.3.3 1.8L8 12l-1.6.9.3-1.8L5.4 9.8l1.8-.2z" fill="#e8b84a"/></svg></div>
+    <div class="tbtn" data-act="loadStarter" title="恢复本课初始代码"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 7a6 6 0 1 1 2 4.5" fill="none" stroke="#5b7fa5" stroke-width="2"/><path d="M2 3v4h4" fill="none" stroke="#5b7fa5" stroke-width="2"/></svg></div>
+    <div class="tbtn" data-act="saveC" title="导出 .c 文件"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="1" fill="#eef3f8" stroke="#5b7fa5"/><rect x="5" y="2" width="6" height="4" fill="#5b7fa5"/><rect x="4" y="9" width="8" height="5" fill="#fff" stroke="#5b7fa5"/></svg></div>
     <div class="tsep"></div>
-    <div class="tbtn" data-act="build" title="生成解决方案 Ctrl+Shift+B 或 ⌘+Shift+Enter">⚒</div>
-    <div class="tbtn" data-act="run" title="开始执行(不调试) Ctrl+F5 或 ⌘+Enter">▶</div>
-    <div class="tbtn" data-act="closeConsole" title="停止">■</div>
+    <div class="tbtn" data-act="build" title="生成解决方案 Ctrl+Shift+B 或 ⌘+Shift+Enter"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="2.5" y="2.5" width="6" height="4" rx="1" fill="#6b7c8c" transform="rotate(-35 5.5 4.5)"/><rect x="7.5" y="6.5" width="1.8" height="7" fill="#c07a3a" transform="rotate(-35 8.4 10)"/><rect x="2" y="12" width="5" height="2" fill="#9aa9b8"/></svg></div>
+    <div class="tbtn" data-act="run" title="开始执行(不调试) Ctrl+F5 或 ⌘+Enter"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M4 2.5l9 5.5-9 5.5z" fill="#3fa34d" stroke="#2c7a37"/></svg></div>
+    <div class="tbtn" data-act="closeConsole" title="停止"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="3" y="3" width="10" height="10" fill="#c0392b"/></svg></div>
     <div class="tsep"></div>
-    <div class="tbtn" data-act="check" title="C89 兼容性检查">✓</div>
-    <div class="tbtn" data-act="toggleTeach" title="显示/隐藏教学面板">▤</div>
+    <div class="tbtn" data-act="check" title="C89 兼容性检查"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8.5l4 4 7-8" fill="none" stroke="#2f7fd0" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+    <div class="tbtn" data-act="toggleTeach" title="显示/隐藏教学面板"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="1.5" y="2.5" width="13" height="11" fill="#fff" stroke="#5b7fa5"/><path d="M8 2.5v11" stroke="#5b7fa5"/><path d="M3 5h3M3 7.5h3M10 5h3M10 7.5h3" stroke="#a8bccf"/></svg></div>
     <div class="tsep"></div>
     <div class="tbtn wide" data-act="run" title="Ctrl+F5 / ⌘+Enter 运行">▶ 运行</div>
   </div>
@@ -116,8 +116,12 @@
         <div class="tab active" id="tabFile"><span id="tabFileName">hello.c</span><span class="x">✕</span></div>
       </div>
       <div class="editor-area">
+        <div id="dbgArrow">▶</div>
         <div class="gutter" id="gutter">1</div>
         <div class="code-host">
+          <div id="guides"></div>
+          <div id="wavy"></div>
+          <div id="brackets"></div>
           <div id="dbgLine" style="display:none"></div>
           <pre id="hl"></pre>
           <textarea id="code" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
@@ -252,6 +256,11 @@
   题面版权属于洛谷和出题人，这里只做索引，没有抄题面。
   第 2、8、10 章（算法/指针/文件）洛谷没有对应题，页面上写了替代练法。
 
+编辑器里现在有这些"原版"细节：
+  出错的行下面有红色波浪线；光标停在括号旁会把配对的那个一起框出来；
+  缩进每 4 格有一条浅虚线；调试时当前行左边是黄色箭头；
+  在代码上右键有剪切/复制/粘贴/注释/跳行。
+
 「调试」怎么用：
   1. 在行号左边的灰条上点一下 → 出现红点，这就是断点
   2. 按 F10 开始调试（或 调试 → 开始调试），程序停在第一行
@@ -303,7 +312,8 @@
     <span class="sp"></span>
     <span class="st" id="stPos">Ln 1, Col 1</span>
     <span class="st">INS</span>
-    <span class="st">VC2010 模拟 · 32 位</span>
+    <span class="st">x86</span>
+    <span class="st" title="模拟器按 VC2010 的 32 位语义运行">VC2010 模拟</span>
   </div>
 </div>
 
@@ -364,6 +374,17 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="ctxmenu" id="ctxMenu">
+  <div class="ctx-item" data-ctx="cut">剪切</div>
+  <div class="ctx-item" data-ctx="copy">复制</div>
+  <div class="ctx-item" data-ctx="paste">粘贴</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" data-ctx="comment">注释 / 取消注释</div>
+  <div class="ctx-item" data-ctx="selectall">全选</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" data-ctx="gotoline">跳到行…</div>
 </div>
 
 <div class="toast" id="toast"></div>

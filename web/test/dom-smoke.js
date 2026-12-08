@@ -114,7 +114,7 @@ const documentStub = {
   },
   createElement(tag) { return makeEl('', tag); },
   execCommand() { return true; },
-  body: { appendChild() {} }
+  body: { appendChild() {}, removeChild() {} }
 };
 
 const store = {};
@@ -517,6 +517,49 @@ check('知识地图能打开、能跳课', () => {
   fakeClick('[data-goto]', { getAttribute: () => '3' });
   if (!els['tabFileName'].textContent.includes('ops')) throw new Error('没跳到第 3 课：' + els['tabFileName'].textContent);
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
+});
+
+/* ---------------- 编辑器装饰层 ---------------- */
+
+check('出错的行会画红色波浪线', () => {
+  els['code'].value = 'int main(void) { printf("%d", y); return 0; }';
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });      // 未声明变量 → 生成失败
+  const n = (els['wavy'].innerHTML.match(/class="w"/g) || []).length;
+  if (n !== 1) throw new Error('应该有 1 条波浪线，实际 ' + n);
+});
+
+check('括号匹配会同时高亮一对', () => {
+  const src = 'int main(void)\n{\n    int x = (1 + 2);\n    return 0;\n}';
+  els['code'].value = src;
+  els['code'].selectionStart = src.indexOf('(1 + 2)') + 1;
+  els['code'].dispatch('keyup', {});
+  const n = (els['brackets'].innerHTML.match(/class="b"/g) || []).length;
+  if (n !== 2) throw new Error('应该高亮 2 个括号，实际 ' + n);
+  if (!els['brackets'].innerHTML.includes('left:')) throw new Error('没算出位置');
+});
+
+check('缩进参考线按 4 空格一条', () => {
+  els['code'].value = 'int main(void)\n{\n        x = 1;\n}';
+  els['code'].dispatch('input', {});
+  const n = (els['guides'].innerHTML.match(/class="g"/g) || []).length;
+  if (n !== 2) throw new Error('8 空格缩进应画 2 条线，实际 ' + n);
+});
+
+check('调试时有黄色当前行箭头', () => {
+  els['code'].value = 'int main(void)\n{\n    int a = 1;\n    a = 2;\n    return 0;\n}';
+  key({ key: 'F10' });
+  if (els['dbgArrow'].style.display !== 'block') throw new Error('箭头没显示');
+  if (!/px$/.test(els['dbgArrow'].style.top || '')) throw new Error('箭头没定位：' + els['dbgArrow'].style.top);
+  key({ key: 'F5', shiftKey: true });
+});
+
+check('右键菜单能弹出来，全选能用', () => {
+  els['code'].dispatch('contextmenu', { preventDefault() {}, clientX: 100, clientY: 100 });
+  if (!els['ctxMenu'].classList.contains('show')) throw new Error('右键菜单没弹出');
+  els['ctxMenu'].dispatch('click', {
+    target: { closest: (q) => (q === '[data-ctx]' ? { getAttribute: () => 'selectall' } : null) }
+  });
+  if (els['ctxMenu'].classList.contains('show')) throw new Error('点完没关闭');
 });
 
 /* ---------------- 控制台窗口：拖动 / 缩放 ---------------- */

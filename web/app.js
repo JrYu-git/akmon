@@ -759,8 +759,9 @@
       g += (cls ? '<span class="' + cls + '">' + i + '</span>' : String(i)) + '\n';
     }
     gutterEl.innerHTML = g;
+    renderGuides();
     syncScroll();
-    positionDebugLine(dbgLine);
+    refreshOverlays();
   }
 
   function positionDebugLine(line) {
@@ -775,7 +776,7 @@
     hlEl.scrollTop = codeEl.scrollTop;
     hlEl.scrollLeft = codeEl.scrollLeft;
     gutterEl.scrollTop = codeEl.scrollTop;
-    positionDebugLine(currentDebugLine());
+    refreshOverlays();
   }
 
   function updatePos() {
@@ -784,6 +785,171 @@
     var line = before.split('\n').length;
     var col = pos - before.lastIndexOf('\n');
     $('stPos').textContent = 'Ln ' + line + ', Col ' + col;
+    refreshOverlays();
+  }
+
+  /* ---------- 编辑器装饰层：波浪线 / 参考线 / 括号匹配 / 当前行箭头 ---------- */
+
+  var _charW = 0;
+  function charWidth() {
+    if (_charW) return _charW;
+    var probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;font:13px Consolas,Menlo,"Courier New",monospace;white-space:pre';
+    probe.textContent = '0123456789';
+    document.body.appendChild(probe);
+    var w = probe.getBoundingClientRect().width / 10;
+    document.body.removeChild(probe);
+    _charW = w > 0 ? w : 7.8;
+    return _charW;
+  }
+
+  function lineTop(line) {
+    return 6 + (line - 1) * 18 - codeEl.scrollTop;
+  }
+
+  // 每 4 个空格一条虚线，只画到这份代码里最深的缩进
+  function renderGuides() {
+    var box = $('guides');
+    if (!box) return;
+    var lines = codeEl.value.split('\n');
+    var maxIndent = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var m = /^ +/.exec(lines[i]);
+      if (m && m[0].length > maxIndent) maxIndent = m[0].length;
+    }
+    maxIndent = Math.min(maxIndent, 40);
+    var cw = charWidth();
+    var h = '';
+    for (var c = 4; c <= maxIndent; c += 4) {
+      h += '<div class="g" style="left:' + (10 + c * cw - 1).toFixed(1) + 'px"></div>';
+    }
+    box.innerHTML = h;
+  }
+
+  // 出错的行下面画红色波浪线
+  function renderWavy() {
+    var box = $('wavy');
+    if (!box) return;
+    var h = '';
+    for (var key in errLines) {
+      if (!errLines[key]) continue;
+      var ln = parseInt(key, 10);
+      if (!ln) continue;
+      h += '<div class="w" style="top:' + (lineTop(ln) + 14).toFixed(1) + 'px"></div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function findPartner(s, idx) {
+    var ch = s.charAt(idx);
+    var open = '([{';
+    var close = ')]}';
+    var dir, target;
+    var depth = 0;
+    var oi = open.indexOf(ch);
+    if (oi >= 0) { dir = 1; target = close.charAt(oi); }
+    else {
+      var ci = close.indexOf(ch);
+      if (ci < 0) return -1;
+      dir = -1;
+      target = open.charAt(ci);
+    }
+    for (var i = idx + dir; i >= 0 && i < s.length; i += dir) {
+      if (s.charAt(i) === ch) depth++;
+      else if (s.charAt(i) === target) {
+        if (depth === 0) return i;
+        depth--;
+      }
+    }
+    return -1;
+  }
+
+  function renderBrackets() {
+    var box = $('brackets');
+    if (!box) return;
+    var s = codeEl.value;
+    var pos = codeEl.selectionStart || 0;
+    var BR = '()[]{}';
+    var idx = -1;
+    if (pos > 0 && BR.indexOf(s.charAt(pos - 1)) >= 0) idx = pos - 1;
+    else if (BR.indexOf(s.charAt(pos)) >= 0) idx = pos;
+    if (idx < 0) { box.innerHTML = ''; return; }
+
+    var partner = findPartner(s, idx);
+    if (partner < 0) { box.innerHTML = ''; return; }
+
+    var cw = charWidth();
+    var h = '';
+    [idx, partner].forEach(function (i) {
+      var head = s.slice(0, i).split('\n');
+      var line = head.length;
+      var col = head[head.length - 1].length;
+      h += '<div class="b" style="left:' + (10 + col * cw - 1).toFixed(1) +
+        'px;top:' + lineTop(line).toFixed(1) + 'px;width:' + cw.toFixed(1) + 'px"></div>';
+    });
+    box.innerHTML = h;
+  }
+
+  function positionArrow(line) {
+    var a = $('dbgArrow');
+    if (!a) return;
+    if (!line) { a.style.display = 'none'; return; }
+    a.style.display = 'block';
+    a.style.top = (6 + (line - 1) * 18 - codeEl.scrollTop) + 'px';
+  }
+
+  function refreshOverlays() {
+    var line = currentDebugLine();
+    positionDebugLine(line);
+    positionArrow(line);
+    renderWavy();
+    renderBrackets();
+  }
+
+  /* ---------- 编辑器右键菜单 ---------- */
+
+  function doCtxAction(act) {
+    try {
+      if (act === 'cut') { codeEl.focus(); document.execCommand('cut'); }
+      else if (act === 'copy') { codeEl.focus(); document.execCommand('copy'); }
+      else if (act === 'paste') { codeEl.focus(); document.execCommand('paste'); }
+      else if (act === 'comment') { toggleComment(); }
+      else if (act === 'selectall') { codeEl.focus(); codeEl.select(); }
+      else if (act === 'gotoline') {
+        var n = parseInt(window.prompt('跳到第几行？（1 - ' + codeEl.value.split('\n').length + '）', '1'), 10);
+        if (n > 0) jumpTo(n);
+      }
+    } catch (e) {
+      toast('浏览器不允许这个操作');
+    }
+    setTimeout(function () { codeEl.focus(); }, 10);
+  }
+
+  function initContextMenu() {
+    var menu = $('ctxMenu');
+    if (!menu) return;
+
+    codeEl.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      menu.classList.add('show');
+      var vw = window.innerWidth || 1440;
+      var vh = window.innerHeight || 900;
+      menu.style.left = Math.min(e.clientX, vw - 190) + 'px';
+      menu.style.top = Math.min(e.clientY, vh - 190) + 'px';
+    });
+
+    document.addEventListener('click', function (e) {
+      if (menu.contains && menu.contains(e.target)) return;
+      menu.classList.remove('show');
+    });
+
+    menu.addEventListener('click', function (e) {
+      var it = e.target.closest ? e.target.closest('[data-ctx]') : null;
+      if (!it) return;
+      var act = it.getAttribute('data-ctx');
+      menu.classList.remove('show');
+      doCtxAction(act);
+    });
   }
 
   /* ---------- 输出面板 ---------- */
@@ -2614,6 +2780,7 @@
     });
 
     initMenus();
+    initContextMenu();
     initConsoleWindow();
     initApiModal();
     state.apiCfg = loadApiCfg();
