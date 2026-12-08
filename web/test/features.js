@@ -225,6 +225,26 @@ err('调用未定义函数', H + `int main(void){foo();return 0;}`, '没定义�
   else { fail++; console.log('FAIL  C89 提示：for 内声明 没有触发', JSON.stringify(r.lint)); }
 })();
 
+/* ---- 报错编号要和 VC2010 对得上（对不上就搜不到、问不清） ---- */
+
+function errCode(name, src, want) {
+  const r = MiniC.parseOnly(src);
+  if (!r.error) { fail++; console.log('FAIL  ' + name + '  应该报错，但它通过了'); return; }
+  if (r.error.code !== want) {
+    fail++;
+    console.log('FAIL  ' + name + '  编号是 ' + (r.error.code || '(空)') + '，应该是 ' + want +
+      '；原文：' + r.error.cError);
+    return;
+  }
+  pass++;
+  console.log('ok    ' + name + ' → ' + want);
+}
+
+errCode('少分号报 C2143', 'int main(void){ int a = 1 return 0; }', 'C2143');
+errCode('中文分号报 C2018', 'int main(void){ int a = 1； return 0; }', 'C2018');
+errCode('字符串没闭合报 C2001', 'int main(void){ printf("abc); }', 'C2001');
+errCode('大括号没闭合报 C2059', 'int main(void){ if(1){ return 0; }', 'C2059');
+
 /* ---- 回归：这些是真实踩过的坑，改动解释器时别再踩回去 ---- */
 
 ok('声明符：int *a, b 里 b 不是指针',

@@ -4,6 +4,9 @@
 (function (root) {
   'use strict';
 
+  /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
+  var APP_VERSION = '1.2.0';
+
   /* ==================== 纯函数 ==================== */
 
   function esc(s) {
@@ -721,6 +724,7 @@
     markLines: markLines, clearMarks: clearMarks, applyChatMarkers: applyChatMarkers,
     askText: askText, closeAsk: closeAsk, nextFileName: nextFileName,
     renderMarks: renderMarks, lineTop: lineTop, codeLH: codeLH, applyCodeFont: applyCodeFont,
+    APP_VERSION: APP_VERSION,
     stripMarkers: stripMarkers,
     deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
     recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
@@ -1405,9 +1409,12 @@
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       var cls = it.level === 'error' ? 'err' : 'warn';
+      var head = (it.level === 'error' ? 'error' : 'warning') +
+        (it.code ? ' ' + it.code : '') + ': ';
       h += '<div class="' + cls + '"><span class="link" data-jump="' + it.line + '">' +
-        esc(fileNameFor(currentLesson())) + '(' + it.line + ')</span> ' +
-        (it.level === 'error' ? 'error' : 'warning') + ': ' + esc(it.text) + '</div>';
+        esc(currentFileName()) + '(' + it.line + ')</span> ' +
+        head + esc(it.text) +
+        (it.hint ? '<div class="errhint">' + esc(it.hint) + '</div>' : '') + '</div>';
     }
     p.innerHTML = h;
   }
@@ -1445,9 +1452,27 @@
     // 语法错误：一次只报第一条，和 VC 的做法一致
     if (r.error) {
       errLines[r.error.line] = true;
-      outLine('1>' + fnName + '(' + r.error.line + '): <span class="err">error</span>: ' + esc(r.error.cError));
-      items.push({ level: 'error', line: r.error.line, text: r.error.cError });
+      outLine('1>' + fnName + '(' + r.error.line + '): <span class="err">error ' +
+        (r.error.code || '') + '</span>: ' + esc(r.error.cError));
+      items.push({ level: 'error', line: r.error.line, text: r.error.cError,
+        code: r.error.code, hint: r.error.hint });
       return fail();
+    }
+
+    // VS2010 的真实行为：一用 scanf 就报 C4996 安全警告。
+    // 这个警告不让编译失败，但学校里一定会看到，所以照实还原。
+    if (/\bscanf\s*\(/.test(src) && src.indexOf('_CRT_SECURE_NO_WARNINGS') < 0) {
+      var sl = 1;
+      var lines = src.split('\n');
+      for (var li2 = 0; li2 < lines.length; li2++) {
+        if (/\bscanf\s*\(/.test(lines[li2])) { sl = li2 + 1; break; }
+      }
+      items.push({
+        level: 'warning', line: sl, code: 'C4996',
+        text: '“scanf”: 此函数或变量可能不安全。请考虑改用 scanf_s。',
+        hint: 'VS2010 的 CRT 安全警告，不影响编译和运行。想消掉：在文件第一行加 #define _CRT_SECURE_NO_WARNINGS'
+      });
+      outLine('1>' + fnName + '(' + sl + '): <span class="warn">warning C4996</span>: “scanf”: 此函数或变量可能不安全。');
     }
 
     // 编译期语义错误：变量没声明（VC2010 的 C2065 就在这一步）
@@ -1533,7 +1558,7 @@
       errLines[e.line] = true;
       html += '<span style="color:#ff8a80">\n--- 程序在这里停住了 ---\n第 ' + e.line + ' 行：' + esc(e.cError) + '</span>';
       setStatus('运行出错');
-      renderErrList([{ level: 'error', line: e.line, text: e.cError }]);
+      renderErrList([{ level: 'error', line: e.line, text: e.cError, code: e.code, hint: e.hint }]);
       refreshEditor();
     } else {
       html += '<span class="pause">请按任意键继续. . .</span>';
@@ -2971,6 +2996,7 @@
 
     loadState();
     applyLessonExtra();
+    if ($('appVer')) $('appVer').textContent = 'v' + APP_VERSION;
     initFileModel();
     initTree();
     renderTree();

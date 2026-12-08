@@ -118,6 +118,10 @@ c-course/
 
 ---
 
+## 版本
+
+当前 **v1.2.0**。每个版本都有 tag 和 Release，完整的改动记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 已知限制
 
 - 不支持：嵌套结构体、共用体 `union`、函数指针、`goto`、带参数的宏

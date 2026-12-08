@@ -758,6 +758,22 @@ check('能新建、改名、删除文件', () => {
   if (els['tree'].innerHTML.includes('test3.c')) throw new Error('删除没生效');
 });
 
+check('用 scanf 会报 C4996（和 VC2010 一样）', () => {
+  els['code'].value = '#include <stdio.h>\nint main(void){ int a; scanf("%d", &a); printf("%d\\n", a); return 0; }';
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  const html = els['paneErr'].innerHTML;
+  if (!html.includes('C4996')) throw new Error('没弹 C4996 警告：' + html.slice(0, 100));
+  if (!html.includes('安全')) throw new Error('措辞不对');
+});
+
+check('删掉分号会报 C2143', () => {
+  els['code'].value = 'int main(void){ int a = 1 return 0; }';
+  key({ ctrlKey: true, shiftKey: true, key: 'B' });
+  const html = els['paneErr'].innerHTML;
+  if (!html.includes('C2143')) throw new Error('没报 C2143：' + html.slice(0, 120));
+  if (!html.includes('errhint')) throw new Error('没有人话解释');
+});
+
 /* ---------------- 编辑器装饰层 ---------------- */
 
 check('出错的行会画红色波浪线', () => {

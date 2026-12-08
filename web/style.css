@@ -1563,3 +1563,12 @@ html, body {
 }
 .mm-acts { margin-top: 10px; text-align: right; }
 .mm-acts button { margin-left: 6px; }
+
+
+/* 错误列表里的一句人话 */
+.errhint {
+  margin: 1px 0 4px 16px;
+  font-size: 11px;
+  color: #6b6b6b;
+  line-height: 1.5;
+}

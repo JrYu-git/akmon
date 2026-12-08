@@ -32,8 +32,8 @@
     this.notes = [];        // 非致命提示（比如 // 注释）
   }
 
-  Lexer.prototype.error = function (msg) {
-    throw { cError: msg, line: this.line, phase: '语法' };
+  Lexer.prototype.error = function (msg, code, hint) {
+    throw { cError: msg, line: this.line, phase: '语法', code: code || '', hint: hint || '' };
   };
 
   Lexer.prototype.run = function () {
@@ -116,7 +116,9 @@
           ch = s[this.i];
           this.i++;
         }
-        if (s[this.i] !== "'") this.error('字符常量缺少右边的单引号');
+        if (s[this.i] !== "'") this.error('常量中有换行符',
+          'C2001',
+          "字符常量要成对的单引号，比如 'A'。少一个就是 C2001。");
         this.i++;
         this.tokens.push({ type: 'char', value: ch.charCodeAt(0), line: this.line });
         continue;
@@ -130,12 +132,16 @@
           if (s[this.i] === '\\') {
             buf += this.readEscape();
           } else {
-            if (s[this.i] === '\n') this.error('字符串没有闭合');
+            if (s[this.i] === '\n') this.error('常量中有换行符',
+              'C2001',
+              '字符串少了一个右边的双引号。检查这一行的 \" 是不是配对了。');
             buf += s[this.i];
             this.i++;
           }
         }
-        if (this.i >= n) this.error('字符串缺少右边的双引号');
+        if (this.i >= n) this.error('常量中有换行符',
+          'C2001',
+          '字符串一直没闭合到文件结尾，检查少了哪个 \"。');
         this.i++;
         this.tokens.push({ type: 'str', value: buf, line: this.line });
         continue;
@@ -163,7 +169,9 @@
         continue;
       }
 
-      this.error('不认识的字符 "' + c + '"');
+      this.error('未知字符“' + c + '”',
+        'C2018',
+        '多半是中文输入法打出来的标点（；，（）“”）或者全角空格。切到英文输入再打一遍。');
     }
     this.tokens.push({ type: 'eof', value: '<结束>', line: this.line });
     return this.tokens;
@@ -211,12 +219,14 @@
   Parser.prototype.peek = function (k) { return this.t[this.p + (k || 0)]; };
   Parser.prototype.line = function () { return this.t[this.p].line; };
 
-  Parser.prototype.error = function (msg) {
+  Parser.prototype.error = function (msg, code, hint) {
     var tok = this.t[this.p];
     throw {
       cError: msg + '（卡在 "' + tok.value + '"）',
       line: tok.line,
-      phase: '语法'
+      phase: '语法',
+      code: code || '',
+      hint: hint || ''
     };
   };
 
@@ -231,7 +241,13 @@
   };
 
   Parser.prototype.expect = function (v) {
-    if (!this.at(v)) this.error('这里应该是 "' + v + '"');
+    if (!this.at(v)) {
+      if (v === ';') {
+        this.error('语法错误: 缺少“;”', 'C2143',
+          '上一行末尾少了分号。注意：报的行号常常是"下一行"，因为编译器读到下一行才发现上一句没结束。');
+      }
+      this.error('这里应该是 "' + v + '"', 'C2059', '括号或符号没配对，从这一行往上找最近的一个开括号。');
+    }
     this.p++;
   };
 
@@ -511,7 +527,8 @@
     var stmts = [];
     var sawStatement = false;
     while (!this.at('}')) {
-      if (this.t[this.p].type === 'eof') this.error('{ 没有闭合');
+      if (this.t[this.p].type === 'eof') this.error('语法错误: 文件在扫描到匹配的“}”前结束',
+        'C2059', '少了一个右大括号 }。缩进对齐着数一遍最外层的大括号。');
       var isDecl = this.at('static') || (this.isTypeStart() && !this.looksLikeCastOrExpr());
       if (isDecl) {
         if (sawStatement) {
@@ -1035,8 +1052,8 @@
     return n;
   }
 
-  function CErr(msg, line) {
-    return { cError: msg, line: line, phase: '运行' };
+  function CErr(msg, line, code, hint) {
+    return { cError: msg, line: line, phase: '运行', code: code || '', hint: hint || '' };
   }
 
   function Interpreter() {
