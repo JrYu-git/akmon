@@ -966,7 +966,7 @@
     }
     body.innerHTML = html;
     body.scrollTop = body.scrollHeight;
-    $('consoleWin').classList.add('show');
+    showConsole();
   }
 
   /* ---------- 教学面板 ---------- */
@@ -1586,6 +1586,108 @@
       toast('已在新标签打开 ' + pid);
     } catch (e) {
       toast('打开失败，手动访问 ' + url);
+    }
+  }
+
+  /* ---------- 控制台窗口：拖动 / 缩放 / 记住位置 ---------- */
+
+  var CW_POS_KEY = 'cc2010.consolewin';
+
+  function consoleGeom() {
+    var r = $('consoleWin').getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+
+  function applyConsoleGeom(g) {
+    var win = $('consoleWin');
+    win.style.transform = 'none';
+    win.style.left = Math.round(g.left) + 'px';
+    win.style.top = Math.round(g.top) + 'px';
+    win.style.width = Math.round(g.width) + 'px';
+    win.style.height = Math.round(g.height) + 'px';
+  }
+
+  function clampConsoleGeom(g) {
+    var vw = window.innerWidth || 1440;
+    var vh = window.innerHeight || 900;
+    var w = Math.min(Math.max(g.width || 660, 320), vw - 16);
+    var h = Math.min(Math.max(g.height || 380, 200), vh - 16);
+    var left = Math.min(Math.max(g.left, -w + 120), vw - 120);
+    var top = Math.min(Math.max(g.top, 0), vh - 40);
+    return { left: left, top: top, width: w, height: h };
+  }
+
+  function loadConsoleGeom() {
+    try {
+      var raw = localStorage.getItem(CW_POS_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function saveConsoleGeom(g) {
+    try { localStorage.setItem(CW_POS_KEY, JSON.stringify(g)); } catch (e) { /* 忽略 */ }
+  }
+
+  function showConsole() {
+    var g = loadConsoleGeom();
+    if (g && typeof g.left === 'number' && typeof g.width === 'number') {
+      applyConsoleGeom(clampConsoleGeom(g));
+    }
+    $('consoleWin').classList.add('show');
+  }
+
+  function resetConsoleGeom() {
+    var win = $('consoleWin');
+    win.style.transform = '';
+    win.style.left = '50%';
+    win.style.top = '52%';
+    win.style.width = '';
+    win.style.height = '';
+    try { localStorage.removeItem(CW_POS_KEY); } catch (e) { /* 忽略 */ }
+    toast('窗口位置已复位');
+  }
+
+  function initConsoleWindow() {
+    var title = $('cwTitle');
+    var grip = $('cwResize');
+    var win = $('consoleWin');
+
+    function beginDrag(kind, ev) {
+      if (kind === 'move' && ev.target && ev.target.closest && ev.target.closest('.cwb')) return;
+      var r = win.getBoundingClientRect();
+      var start = { x: ev.clientX, y: ev.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
+      // 第一次拖动前先把 transform 换成明确的 left/top，否则坐标会飘
+      applyConsoleGeom({ left: r.left, top: r.top, width: r.width, height: r.height });
+
+      function onMove(e2) {
+        var dx = e2.clientX - start.x;
+        var dy = e2.clientY - start.y;
+        if (kind === 'move') {
+          applyConsoleGeom(clampConsoleGeom({
+            left: start.left + dx, top: start.top + dy, width: start.w, height: start.h
+          }));
+        } else {
+          applyConsoleGeom(clampConsoleGeom({
+            left: start.left, top: start.top, width: start.w + dx, height: start.h + dy
+          }));
+        }
+      }
+      function onUp() {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        saveConsoleGeom(consoleGeom());
+      }
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      if (ev.preventDefault) ev.preventDefault();
+    }
+
+    if (title) {
+      title.addEventListener('pointerdown', function (e) { beginDrag('move', e); });
+      title.addEventListener('dblclick', resetConsoleGeom);
+    }
+    if (grip) {
+      grip.addEventListener('pointerdown', function (e) { beginDrag('resize', e); });
     }
   }
 
@@ -2512,6 +2614,7 @@
     });
 
     initMenus();
+    initConsoleWindow();
     initApiModal();
     state.apiCfg = loadApiCfg();
     loadLesson(state.lessonId || 1);

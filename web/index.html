@@ -285,6 +285,9 @@
 「沙盒」怎么用：右边切到「沙盒」，8 个模板点一下就能载入，随便改随便跑；
 写好的东西起个名字存下来，下次还在。沙盒代码放在自己的 sandbox.c 里，不会覆盖课程代码。
 
+运行后弹出的黑窗口：拖标题栏可以移动，拖右下角可以改大小，双击标题栏复位，
+下次运行会回到你上次摆的位置。
+
 「文件」标签：程序用 fopen 写出来的文件会出现在这里（模拟磁盘，关页面也在），
 可以看内容、导出成真的 .txt、删除。
 
@@ -306,12 +309,13 @@
 
 <!-- ===== 控制台窗口 ===== -->
 <div class="console-win" id="consoleWin">
-  <div class="cw-title">
+  <div class="cw-title" id="cwTitle">
     <span>C:\Windows\system32\cmd.exe</span>
     <span style="flex:1"></span>
     <div class="cwb" id="cwClose">✕</div>
   </div>
   <div class="cw-body" id="cwBody"></div>
+  <div class="cw-resize" id="cwResize" title="拖动改变大小（双击标题栏复位）"></div>
   <div class="cw-foot">
     <label>stdin</label>
     <input id="cwInput" placeholder="程序用 scanf 读的输入写这里，例如：18 1.75" spellcheck="false">

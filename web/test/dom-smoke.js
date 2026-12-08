@@ -39,7 +39,9 @@ function makeEl(id, tag) {
       }
     },
     addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
-    removeEventListener() {},
+    removeEventListener(ev, fn) {
+      if (this._listeners[ev]) this._listeners[ev] = this._listeners[ev].filter(f => f !== fn);
+    },
     getAttribute(k) { return this._attrs[k] === undefined ? null : this._attrs[k]; },
     setAttribute(k, v) { this._attrs[k] = v; },
     querySelector(sel) {
@@ -56,7 +58,14 @@ function makeEl(id, tag) {
     focus() {},
     select() {},
     setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
-    getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 20 }; },
+    getBoundingClientRect() {
+      // 让内联样式能反映到几何上，否则拖动/缩放的测试测不到真实行为
+      const n = (v, d) => { const x = parseFloat(v); return Number.isFinite(x) ? x : d; };
+      return {
+        left: n(this.style.left, 0), top: n(this.style.top, 0),
+        width: n(this.style.width, 100), height: n(this.style.height, 20)
+      };
+    },
     dispatch(ev, evt) { (this._listeners[ev] || []).forEach(fn => fn.call(this, evt || {})); }
   };
   return el;
@@ -100,6 +109,9 @@ const documentStub = {
   },
   querySelector() { return null; },
   addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+  removeEventListener(ev, fn) {
+    if (docListeners[ev]) docListeners[ev] = docListeners[ev].filter(f => f !== fn);
+  },
   createElement(tag) { return makeEl('', tag); },
   execCommand() { return true; },
   body: { appendChild() {} }
@@ -505,6 +517,58 @@ check('知识地图能打开、能跳课', () => {
   fakeClick('[data-goto]', { getAttribute: () => '3' });
   if (!els['tabFileName'].textContent.includes('ops')) throw new Error('没跳到第 3 课：' + els['tabFileName'].textContent);
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
+});
+
+/* ---------------- 控制台窗口：拖动 / 缩放 ---------------- */
+
+function fireDoc(ev, payload) {
+  (docListeners[ev] || []).slice().forEach(fn => fn(payload || {}));
+}
+
+check('控制台窗口能拖动，位置会存下来', () => {
+  key({ ctrlKey: true, key: 'F5' });
+  const win = els['consoleWin'];
+  if (!win.classList.contains('show')) throw new Error('控制台没打开');
+
+  els['cwTitle'].dispatch('pointerdown', {
+    clientX: 100, clientY: 100, target: { closest: () => null }, preventDefault() {}
+  });
+  fireDoc('pointermove', { clientX: 160, clientY: 150 });
+  fireDoc('pointerup', {});
+
+  if (win.style.left !== '60px' || win.style.top !== '50px') {
+    throw new Error('拖动后位置不对：left=' + win.style.left + ' top=' + win.style.top);
+  }
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.consolewin'));
+  if (!saved || saved.left !== 60 || saved.top !== 50) throw new Error('位置没存下来：' + JSON.stringify(saved));
+});
+
+check('右下角能自由缩放', () => {
+  const win = els['consoleWin'];
+  const before = parseInt(win.style.width, 10);
+  els['cwResize'].dispatch('pointerdown', {
+    clientX: 0, clientY: 0, target: { closest: () => null }, preventDefault() {}
+  });
+  fireDoc('pointermove', { clientX: 400, clientY: 300 });
+  fireDoc('pointerup', {});
+
+  const after = parseInt(win.style.width, 10);
+  if (!(after > before)) throw new Error('宽度没变大：' + before + ' -> ' + after);
+  if (!(parseInt(win.style.height, 10) > 200)) throw new Error('高度没变大：' + win.style.height);
+});
+
+check('重新运行会恢复到上次的窗口位置', () => {
+  const win = els['consoleWin'];
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.consolewin'));
+  win.style.left = '';
+  key({ ctrlKey: true, key: 'F5' });          // 再次运行 → showConsole 恢复
+  if (win.style.left !== saved.left + 'px') throw new Error('没恢复：' + win.style.left + ' vs ' + saved.left);
+});
+
+check('双击标题栏复位', () => {
+  els['cwTitle'].dispatch('dblclick', {});
+  if (els['consoleWin'].style.left !== '50%') throw new Error('没复位');
+  if (globalThis.localStorage.getItem('cc2010.consolewin')) throw new Error('复位后还留着旧位置');
 });
 
 /* ---------------- 沙盒 + 文件面板 ---------------- */
