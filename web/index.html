@@ -157,6 +157,7 @@
       </div>
 
       <div class="chat" id="chatPane" style="display:none">
+        <div class="chat-memo" id="chatMemo" style="display:none"></div>
         <div class="chat-log" id="chatLog"></div>
         <div class="chat-bar">
           <label class="chip"><input type="checkbox" id="ctxCode" checked> 代码</label>
@@ -291,6 +292,9 @@
   也可以手动：Mac 上跑 python3 web/本地代理.py，Windows 上跑 python web\本地代理.py，
   再打开 http://127.0.0.1:8765/index.html。
 
+「解决方案资源管理器」：左边那棵树是真的文件列表（每课一个 .c，加上你自己新建的）。
+  点文件名切换；右键节点弹出菜单——项目上可以「新建项」，文件上可以「重命名 / 删除 / 生成」。
+
 「沙盒」怎么用：右边切到「沙盒」，8 个模板点一下就能载入，随便改随便跑；
 写好的东西起个名字存下来，下次还在。沙盒代码放在自己的 sandbox.c 里，不会覆盖课程代码。
 
@@ -378,6 +382,8 @@
     </div>
   </div>
 </div>
+
+<div class="ctxmenu" id="treeMenu"></div>
 
 <div class="ctxmenu" id="ctxMenu">
   <div class="ctx-item" data-ctx="cut">剪切</div>

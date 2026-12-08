@@ -122,6 +122,7 @@ const documentStub = {
 
 const store = {};
 globalThis.window = globalThis;
+globalThis.confirm = () => true;
 globalThis.document = documentStub;
 globalThis.localStorage = {
   getItem(k) { return store[k] === undefined ? null : store[k]; },
@@ -520,6 +521,81 @@ check('知识地图能打开、能跳课', () => {
   fakeClick('[data-goto]', { getAttribute: () => '3' });
   if (!els['tabFileName'].textContent.includes('ops')) throw new Error('没跳到第 3 课：' + els['tabFileName'].textContent);
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
+});
+
+/* ---------------- 老师的学生画像 ---------------- */
+
+check('答错/报错会被记进画像，并显示在聊天面板', () => {
+  globalThis.AppPure.recordWeak('数组下标');
+  globalThis.AppPure.recordWeak('数组下标');
+  globalThis.AppPure.recordWeak('循环边界');
+
+  const memo = els['chatMemo'];
+  if (memo.style.display === 'none') throw new Error('记忆条没显示');
+  if (!memo.innerHTML.includes('数组下标')) throw new Error('没记住数组下标：' + memo.innerHTML);
+  if (!memo.innerHTML.includes('2 次')) throw new Error('次数不对：' + memo.innerHTML);
+
+  const sum = globalThis.AppPure.profileSummary();
+  if (!/数组下标（错 2 次）/.test(sum)) throw new Error('摘要不对：' + sum);
+});
+
+check('画像会进到发给老师的上下文里', () => {
+  const block = globalThis.ChatAPI.buildContextBlock({ profile: '数组下标（错 2 次）' });
+  if (!block.includes('薄弱点')) throw new Error('上下文里没有薄弱点段');
+  if (!block.includes('数组下标')) throw new Error('上下文没带上具体薄弱点');
+});
+
+check('能清空记忆', () => {
+  const click = (els['teachBody']._listeners['click'] || [])[0];
+  click({ target: { closest: (q) => (q === '[data-clearmemo]' ? {} : null) } });
+  if (globalThis.AppPure.profileSummary()) throw new Error('没清空：' + globalThis.AppPure.profileSummary());
+  if (els['chatMemo'].style.display !== 'none') throw new Error('记忆条该隐藏');
+});
+
+/* ---------------- 解决方案资源管理器 ---------------- */
+
+check('解决方案树：四层结构 + 十个源文件', () => {
+  const html = els['tree'].innerHTML;
+  const nodes = (html.match(/data-node="/g) || []).length;
+  if (nodes !== 15) throw new Error('节点数不对：' + nodes);   // 解决方案+项目+3个文件夹+10 个文件
+  if (!html.includes("data-node=\"solution\"")) throw new Error('没有解决方案节点');
+  if (!html.includes('源文件') || !html.includes('头文件') || !html.includes('资源文件')) {
+    throw new Error('缺文件夹节点');
+  }
+  const files = (html.match(/data-node="file"/g) || []).length;
+  if (files !== 10) throw new Error('文件数不对：' + files);
+});
+
+check('点文件能切换，内容跟着变', () => {
+  globalThis.AppPure.openFile('pointer.c');
+  if (!/swap/.test(els['code'].value)) throw new Error('没切到 pointer.c 的内容');
+  if (!els['tree'].innerHTML.includes('pointer.c')) throw new Error('树里没标出当前文件');
+  if (els['tabFileName'].textContent !== 'pointer.c') throw new Error('标签没跟着改：' + els['tabFileName'].textContent);
+});
+
+check('右键菜单按节点类型给不同项', () => {
+  const click = (els['tree']._listeners['contextmenu'] || [])[0];
+  const fake = (node, file) => ({ preventDefault() {}, clientX: 50, clientY: 50,
+    target: { closest: () => ({ getAttribute: (k) => (k === 'data-node' ? node : file) }) } });
+
+  click(fake('project', null));
+  if (!els['treeMenu'].innerHTML.includes('新建项')) throw new Error('项目菜单没有新建项');
+
+  click(fake('file', 'loop.c'));
+  if (!els['treeMenu'].innerHTML.includes('重命名')) throw new Error('文件菜单没有重命名');
+  if (els['treeMenu'].getAttribute('data-target') !== 'loop.c') throw new Error('菜单没记住目标文件');
+});
+
+check('能新建、改名、删除文件', () => {
+  globalThis.AppPure.newFile('test2.c');
+  if (!globalThis.AppPure.openFile) throw new Error('缺入口');
+  if (!els['tree'].innerHTML.includes('test2.c')) throw new Error('新建的文件没出现在树里');
+
+  globalThis.AppPure.renameFile('test2.c', 'test3.c');
+  if (!els['tree'].innerHTML.includes('test3.c')) throw new Error('改名没生效');
+
+  globalThis.AppPure.deleteFile('test3.c');
+  if (els['tree'].innerHTML.includes('test3.c')) throw new Error('删除没生效');
 });
 
 /* ---------------- 编辑器装饰层 ---------------- */

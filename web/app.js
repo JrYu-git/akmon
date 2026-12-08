@@ -436,6 +436,7 @@
       refreshDailyProgressUI();
       markDailyDone();
     } else {
+      recordWeak(task.stage === 'pointer' ? '指针' : task.stage === 'array' ? '数组' : '循环');
       if (box) {
         box.className = 'dl-result bad';
         box.innerHTML = '<b>还不对</b>（比的是输出，不是代码写法）<br>期望：<pre>' +
@@ -616,6 +617,9 @@
     esc: esc, highlight: highlight, lessonHTML: lessonHTML, exHTML: exHTML,
     quizHTML: quizHTML, mapHTML: mapHTML, allQuiz: allQuiz,
     todayTask: function () { return dailyTask(); }, normalizeOut: normalizeOut, buildDaily: buildDaily,
+    renderTree: renderTree, openFile: openFile, newFile: newFile, renameFile: renameFile,
+    deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
+    recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
     fmtReply: fmtReply, stepIndex: stepIndex, nextBreakpoint: nextBreakpoint
   };
 
@@ -637,6 +641,9 @@
     exDone: {},
     doneLesson: {},
     code: {},
+    files: {},
+    activeFile: '',
+    profile: { weak: {} },
     apiCfg: null,
     lastError: '',
     lastOutput: '',
@@ -646,7 +653,6 @@
     mapOpen: {},
     vdisk: {},
     snippets: [],
-    sandboxFile: false,
     codeFS: 13,
     daily: { date: '', stageIdx: 0, ids: [], reviewId: null, taskId: null, taskPassed: false, streak: 0, lastDone: '' },
     quizView: 'daily',
@@ -719,25 +725,203 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1900);
   }
 
+  /* ---------- 文件模型（真文件树） ---------- */
+
+  function fileNameById(id) {
+    for (var i = 0; i < root.LESSONS.length; i++) {
+      if (root.LESSONS[i].id === id) return fileNameFor(root.LESSONS[i]);
+    }
+    return '';
+  }
+
+  function initFileModel() {
+    if (!state.files) state.files = {};
+    // 旧版本是按 lessonId 存的，迁移过来
+    if (state.code && typeof state.code === 'object') {
+      for (var k in state.code) {
+        if (typeof state.code[k] !== 'string') continue;
+        var nm = (k === 'sandbox') ? 'sandbox.c' : fileNameById(k);
+        if (nm && state.files[nm] === undefined) state.files[nm] = state.code[k];
+      }
+      state.code = {};
+    }
+    for (var j = 0; j < root.LESSONS.length; j++) {
+      var fn = fileNameFor(root.LESSONS[j]);
+      if (state.files[fn] === undefined) state.files[fn] = root.LESSONS[j].starter;
+    }
+    if (!state.activeFile || state.files[state.activeFile] === undefined) {
+      state.activeFile = fileNameFor(currentLesson());
+    }
+  }
+
+  function openFile(name, text) {
+    if (!name) return;
+    if (state.files[name] === undefined) state.files[name] = text === undefined ? '' : text;
+    else if (text !== undefined) state.files[name] = text;
+    state.activeFile = name;
+    setCode(state.files[name], false);
+    refreshFileLabels();
+    renderTree();
+    saveState();
+  }
+
+  function newFile(rawName) {
+    var name = String(rawName || '').replace(/[\/\\:*?"<>|]/g, '').trim();
+    if (!name) return;
+    if (!/\.(c|h)$/i.test(name)) name += '.c';
+    if (state.files[name] !== undefined) { toast('已经有同名文件了'); openFile(name); return; }
+    openFile(name, '#include <stdio.h>\n\nint main(void)\n{\n    \n    return 0;\n}\n');
+    toast('已新建 ' + name);
+  }
+
+  function renameFile(oldName, rawName) {
+    var name = String(rawName || '').replace(/[\/\\:*?"<>|]/g, '').trim();
+    if (!name || name === oldName) return;
+    if (!/\.(c|h)$/i.test(name)) name += '.c';
+    if (state.files[name] !== undefined) { toast('已经有同名文件了'); return; }
+    state.files[name] = state.files[oldName];
+    delete state.files[oldName];
+    if (state.activeFile === oldName) state.activeFile = name;
+    refreshFileLabels();
+    renderTree();
+    saveState();
+    toast('已改名为 ' + name);
+  }
+
+  function deleteFile(name) {
+    if (Object.keys(state.files).length <= 1) { toast('至少留一个文件'); return; }
+    if (!window.confirm('从项目里删除 ' + name + ' ？')) return;
+    delete state.files[name];
+    if (state.activeFile === name) {
+      var rest = Object.keys(state.files).sort();
+      openFile(rest[0]);
+    } else {
+      renderTree();
+      saveState();
+    }
+    toast('已删除 ' + name);
+  }
+
+  // 解决方案 → 项目 → 文件夹 → 文件，四层
+  function renderTree() {
+    var el = $('tree');
+    if (!el) return;
+    var names = Object.keys(state.files || {}).sort(function (a, b) { return a < b ? -1 : 1; });
+    var h = '';
+    h += '<div class="tree-row" data-node="solution">' +
+      '<span class="tw">▾</span><span class="ico sol">▣</span>解决方案 \'CStudy\'（1 个项目）</div>';
+    h += '<div class="tree-row depth1" data-node="project">' +
+      '<span class="tw">▾</span><span class="ico">▤</span>CStudy</div>';
+    h += '<div class="tree-row depth2" data-node="folder">' +
+      '<span class="tw">▾</span><span class="ico">▫</span>源文件</div>';
+    for (var i = 0; i < names.length; i++) {
+      var n = names[i];
+      h += '<div class="tree-row depth3' + (n === state.activeFile ? ' sel' : '') +
+        '" data-node="file" data-file="' + esc(n) + '">' +
+        '<span class="ico cfile">C</span><span>' + esc(n) + '</span></div>';
+    }
+    h += '<div class="tree-row depth2" data-node="folder"><span class="tw">▸</span><span class="ico">▫</span>头文件</div>';
+    h += '<div class="tree-row depth2" data-node="folder"><span class="tw">▸</span><span class="ico">▫</span>资源文件</div>';
+    el.innerHTML = h;
+  }
+
+  var TREE_MENU = {
+    solution: [['build', '生成解决方案'], ['-'], ['props', '属性']],
+    project: [['additem', '添加 → 新建项…'], ['addexist', '添加 → 现有项…'], ['-'],
+      ['build', '生成'], ['clean', '清理'], ['-'], ['props', '属性']],
+    folder: [['additem', '添加 → 新建项…']],
+    file: [['open', '打开'], ['rename', '重命名'], ['delete', '删除'], ['-'], ['build', '生成']]
+  };
+
+  function showTreeMenu(kind, file, x, y) {
+    var menu = $('treeMenu');
+    if (!menu) return;
+    var items = TREE_MENU[kind] || [];
+    var h = '';
+    for (var i = 0; i < items.length; i++) {
+      h += items[i][0] === '-'
+        ? '<div class="ctx-sep"></div>'
+        : '<div class="ctx-item" data-treeact="' + items[i][0] + '">' + items[i][1] + '</div>';
+    }
+    menu.innerHTML = h;
+    menu.setAttribute('data-target', file || '');
+    menu.classList.add('show');
+    menu.style.left = Math.min(x, (window.innerWidth || 1440) - 210) + 'px';
+    menu.style.top = Math.min(y, (window.innerHeight || 900) - 190) + 'px';
+  }
+
+  function doTreeAction(act, file) {
+    if (act === 'build') { build(); return; }
+    if (act === 'clean') { clearOut(); toast('已清理输出'); return; }
+    if (act === 'props') { toast('属性页在模拟器里是占位'); return; }
+    if (act === 'addexist') { toast('模拟器没有"现有项"，直接用新建项') ; return; }
+    if (act === 'additem') {
+      var nm = window.prompt('新建源文件名：', 'new1.c');
+      if (nm) newFile(nm);
+      return;
+    }
+    if (act === 'open' && file) { openFile(file); return; }
+    if (act === 'rename' && file) {
+      var nn = window.prompt('重命名为：', file);
+      if (nn) renameFile(file, nn);
+      return;
+    }
+    if (act === 'delete' && file) { deleteFile(file); }
+  }
+
+  function initTree() {
+    var tree = $('tree');
+    var menu = $('treeMenu');
+    if (!tree || !menu) return;
+
+    tree.addEventListener('click', function (e) {
+      var row = e.target.closest ? e.target.closest('[data-node]') : null;
+      if (!row) return;
+      if (row.getAttribute('data-node') === 'file') openFile(row.getAttribute('data-file'));
+      menu.classList.remove('show');
+    });
+
+    tree.addEventListener('contextmenu', function (e) {
+      var row = e.target.closest ? e.target.closest('[data-node]') : null;
+      if (!row) return;
+      e.preventDefault();
+      showTreeMenu(row.getAttribute('data-node'), row.getAttribute('data-file') || '', e.clientX, e.clientY);
+    });
+
+    menu.addEventListener('click', function (e) {
+      var it = e.target.closest ? e.target.closest('[data-treeact]') : null;
+      if (!it) return;
+      var act = it.getAttribute('data-treeact');
+      var file = menu.getAttribute('data-target') || '';
+      menu.classList.remove('show');
+      doTreeAction(act, file);
+    });
+
+    document.addEventListener('click', function (e) {
+      if (menu.contains && menu.contains(e.target)) return;
+      menu.classList.remove('show');
+    });
+  }
+
   /* ---------- 编辑器 ---------- */
 
   var codeEl, hlEl, gutterEl;
   var errLines = {};
 
-  function setCode(text, remember, key) {
+  function setCode(text, remember) {
     codeEl.value = text;
-    state.code[key === undefined ? state.lessonId : key] = text;
+    if (!state.activeFile) state.activeFile = fileNameFor(currentLesson());
+    state.files[state.activeFile] = text;
     if (remember !== false) saveState();
     refreshEditor();
   }
 
   function currentFileName() {
-    return state.sandboxFile ? 'sandbox.c' : fileNameFor(currentLesson());
+    return state.activeFile || fileNameFor(currentLesson());
   }
 
   function refreshFileLabels() {
     var fn = currentFileName();
-    $('treeFileName').textContent = fn;
     $('tabFileName').textContent = fn;
     $('winTitle').textContent = 'CStudy - ' + fn + ' - Microsoft Visual C++ 2010 Express';
   }
@@ -1052,6 +1236,8 @@
     var t0 = Date.now();
 
     function fail() {
+      var firstErr = items.filter(function (it) { return it.level === 'error'; })[0];
+      if (firstErr) recordWeak(weakLabelForError(firstErr.text));
       state.lastError = items.filter(function (it) { return it.level === 'error'; })
         .map(function (it) { return '第 ' + it.line + ' 行: ' + it.text; }).join('\n');
       outLine('1>');
@@ -1215,13 +1401,16 @@
 
   function loadLesson(id) {
     state.lessonId = id;
-    state.sandboxFile = false;
     errLines = {};
     state.dbg = { active: false, trace: [], idx: 0, breakpoints: {}, result: null };
     var lesson = currentLesson();
+    var name = fileNameFor(lesson);
+    if (state.files[name] === undefined) state.files[name] = lesson.starter;
+    state.activeFile = name;
     refreshFileLabels();
+    renderTree();
 
-    var saved = state.code[id];
+    var saved = state.files[name];
     setCode(typeof saved === 'string' ? saved : lesson.starter, false);
     saveState();
     renderTeach();
@@ -2213,6 +2402,48 @@
     });
   }
 
+  /* ---------- 学生画像：老师记住他常错什么 ---------- */
+
+  function recordWeak(label) {
+    if (!label) return;
+    if (!state.profile) state.profile = { weak: {} };
+    if (!state.profile.weak) state.profile.weak = {};
+    state.profile.weak[label] = (state.profile.weak[label] || 0) + 1;
+    saveState();
+    renderChatMemo();
+  }
+
+  function profileSummary() {
+    var w = (state.profile && state.profile.weak) || {};
+    var arr = [];
+    for (var k in w) if (w[k] > 0) arr.push([k, w[k]]);
+    if (!arr.length) return '';
+    arr.sort(function (a, b) { return b[1] - a[1]; });
+    var top = [];
+    for (var i = 0; i < arr.length && i < 4; i++) {
+      top.push(arr[i][0] + '（错 ' + arr[i][1] + ' 次）');
+    }
+    return top.join('、') + '。现在在学第 ' + currentLesson().id + ' 课。';
+  }
+
+  function renderChatMemo() {
+    var el = $('chatMemo');
+    if (!el) return;
+    var s = profileSummary();
+    if (!s) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    el.style.display = '';
+    el.innerHTML = '<span class="memo-t">我记得你常错：</span><span>' + esc(s) + '</span>' +
+      '<span class="memo-clear" data-clearmemo="1">清空记忆</span>';
+  }
+
+  function weakLabelForError(text) {
+    if (!text) return '生成报错';
+    if (/C2065|未声明/.test(text)) return '变量没声明';
+    if (/C2143|C2059|expected|缺少/.test(text)) return '语法写错';
+    if (/C2082|C2660|参数/.test(text)) return '函数参数不对';
+    return '生成报错';
+  }
+
   function askTeacher(mode, text) {
     var cfg = state.apiCfg || loadApiCfg();
     state.apiCfg = cfg;
@@ -2228,7 +2459,8 @@
       lessonTitle: $('ctxLesson').checked ? lesson.title : '',
       code: $('ctxCode').checked ? codeEl.value : '',
       lastError: $('ctxErr').checked ? state.lastError : '',
-      lastOutput: $('ctxErr').checked ? state.lastOutput : ''
+      lastOutput: $('ctxErr').checked ? state.lastOutput : '',
+      profile: profileSummary()
     };
 
     var q = String(text || '').trim();
@@ -2448,10 +2680,14 @@
     gutterEl = $('gutter');
 
     loadState();
+    initFileModel();
+    initTree();
+    renderTree();
+    renderChatMemo();
     applyCodeFontVars();
 
     codeEl.addEventListener('input', function () {
-      state.code[state.lessonId] = codeEl.value;
+      state.files[state.activeFile] = codeEl.value;
       refreshEditor();
       updatePos();
       saveState();
@@ -2496,7 +2732,7 @@
         var v = codeEl.value;
         codeEl.value = v.slice(0, s) + '    ' + v.slice(t);
         codeEl.selectionStart = codeEl.selectionEnd = s + 4;
-        state.code[state.lessonId] = codeEl.value;
+        state.files[state.activeFile] = codeEl.value;
         refreshEditor();
         saveState();
       }
@@ -2593,11 +2829,17 @@
       if (e.target.closest('[data-loadtask]')) {
         var tk = dailyTask();
         if (tk) {
-          state.sandboxFile = true;
-          setCode(tk.starter, true, 'sandbox');
+          openFile('sandbox.c', tk.starter);
           refreshFileLabels();
           toast('起始代码已放进编辑器，补完空格再点「检查我的输出」');
         }
+        return;
+      }
+      if (e.target.closest('[data-clearmemo]')) {
+        state.profile = { weak: {} };
+        saveState();
+        renderChatMemo();
+        toast('记忆清空了');
         return;
       }
       if (e.target.closest('[data-checktask]')) {
@@ -2609,8 +2851,7 @@
       if (tpl) {
         var ti = parseInt(tpl.getAttribute('data-tpl'), 10);
         if (TEMPLATES[ti]) {
-          state.sandboxFile = true;
-          setCode(TEMPLATES[ti].code, true, 'sandbox');
+          openFile('sandbox.c', TEMPLATES[ti].code);
           refreshFileLabels();
           toast('已载入「' + TEMPLATES[ti].name + '」，Ctrl+F5 跑跑看');
         }
@@ -2621,8 +2862,7 @@
         var sid = snl.getAttribute('data-snload');
         for (var si = 0; si < state.snippets.length; si++) {
           if (state.snippets[si].id === sid) {
-            state.sandboxFile = true;
-            setCode(state.snippets[si].code, true, 'sandbox');
+            openFile('sandbox.c', state.snippets[si].code);
             refreshFileLabels();
             toast('已载入「' + state.snippets[si].name + '」');
             break;
@@ -2682,6 +2922,7 @@
         }
         if (!qq) return;
         state.quiz.answers[qid] = oi;
+        if (oi !== qq.answer) recordWeak(qq.cat);
         saveState();
 
         var opts2 = card.querySelectorAll('.qopt');
