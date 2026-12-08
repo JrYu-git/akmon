@@ -525,6 +525,51 @@ check('知识地图能打开、能跳课', () => {
   if (!els['teachBody'].innerHTML.includes('第 3 课')) throw new Error('面板没换成第 3 课');
 });
 
+/* ---------------- 新建项 / 荧光笔跟随 / 输入框 ---------------- */
+
+check('新建项给默认名字，不覆盖已有文件', () => {
+  const before = els['tree'].innerHTML;
+  const keep = (before.match(/data-node="file"/g) || []).length;
+
+  globalThis.AppPure.doTreeAction('additem', '');
+  const html = els['tree'].innerHTML;
+  if (!html.includes('new1.c')) throw new Error('没建出 new1.c：' + html.slice(0, 80));
+  const after = (html.match(/data-node="file"/g) || []).length;
+  if (after !== keep + 1) throw new Error('文件数不对：' + keep + ' → ' + after);
+  if (!html.includes('loop.c')) throw new Error('别的文件被覆盖了');
+
+  globalThis.AppPure.doTreeAction('additem', '');
+  if (!els['tree'].innerHTML.includes('new2.c')) throw new Error('第二个没编出 new2.c');
+});
+
+check('荧光笔跟着字号走，切文件就清掉', () => {
+  els['code'].value = 'a\nb\nc\nd\ne';
+  globalThis.AppPure.clearMarks();
+  globalThis.AppPure.markLines(2, 3);
+  const t1 = globalThis.AppPure.lineTop(3);
+
+  globalThis.AppPure.applyCodeFont(26);
+  const t2 = globalThis.AppPure.lineTop(3);
+  if (!(t2 > t1)) throw new Error('放大后行位置没变：' + t1 + ' → ' + t2);
+
+  const mks = (els['marker'].innerHTML.match(/class="mk/g) || []).length;
+  if (mks !== 2) throw new Error('放大后荧光笔丢了：' + mks);
+
+  globalThis.AppPure.openFile('loop.c');
+  if (els['marker'].innerHTML) throw new Error('切文件后荧光笔还在');
+  globalThis.AppPure.applyCodeFont(13);
+});
+
+check('应用内输入框能拿到值', () => {
+  let got = null;
+  globalThis.AppPure.askText('重命名为', 'x.c', function (v) { got = v; });
+  if (!els['askModal'].classList.contains('show')) throw new Error('对话框没弹出');
+  els['askInput'].value = 'y.c';
+  globalThis.AppPure.closeAsk(true);
+  if (got !== 'y.c') throw new Error('回调拿到的是：' + got);
+  if (els['askModal'].classList.contains('show')) throw new Error('关不掉');
+});
+
 /* ---------------- 练习：思路 / 模板 / 判分 ---------------- */
 
 check('练习能看思路、载入模板', () => {

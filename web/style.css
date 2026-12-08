@@ -1346,7 +1346,7 @@ html, body {
 }
 #brackets .b {
   position: absolute;
-  height: 18px;
+  height: var(--code-lh);
   border: 1px solid rgba(90, 150, 200, .55);
   background: rgba(127, 176, 216, .18);
   border-radius: 2px;
@@ -1360,7 +1360,7 @@ html, body {
   width: 14px;
   text-align: center;
   font-size: 9px;
-  line-height: 18px;
+  line-height: var(--code-lh);
   color: #d9a400;
   display: none;
   z-index: 2;
@@ -1510,7 +1510,7 @@ html, body {
 #marker .mk {
   position: absolute;
   left: 0; right: 0;
-  height: 18px;
+  height: var(--code-lh);
   background: rgba(255, 214, 64, .38);
   border-radius: 2px;
 }
@@ -1530,3 +1530,36 @@ html, body {
   border: 1px solid #cfdced; border-radius: 2px;
 }
 .chat-ask .qa-act { margin-top: 5px; text-align: right; }
+
+
+/* ---------- 应用内输入框（WebView 里 window.prompt 不弹，所以自己做一个） ---------- */
+.mini-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .28);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 600;
+}
+.mini-modal.show { display: flex; }
+.mm-box {
+  background: #fff;
+  border: 1px solid #9bb4cb;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  border-radius: 3px;
+  padding: 12px 14px;
+  min-width: 280px;
+}
+.mm-title { font-size: 12.5px; color: #16405e; margin-bottom: 8px; font-weight: 600; }
+.mm-box input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 7px;
+  border: 1px solid #cfdced;
+  border-radius: 2px;
+}
+.mm-acts { margin-top: 10px; text-align: right; }
+.mm-acts button { margin-left: 6px; }

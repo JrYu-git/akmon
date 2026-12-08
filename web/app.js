@@ -719,6 +719,8 @@
     renderTree: renderTree, openFile: openFile, newFile: newFile, renameFile: renameFile,
     exAction: exAction, exDetail: exDetail,
     markLines: markLines, clearMarks: clearMarks, applyChatMarkers: applyChatMarkers,
+    askText: askText, closeAsk: closeAsk, nextFileName: nextFileName,
+    renderMarks: renderMarks, lineTop: lineTop, codeLH: codeLH, applyCodeFont: applyCodeFont,
     stripMarkers: stripMarkers,
     deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
     recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
@@ -818,6 +820,41 @@
     return lesson.key.replace(/^\d+-/, '') + '.c';
   }
 
+  /* ---------- 应用内输入框 ---------- */
+
+  var _askCb = null;
+
+  function askText(title, def, cb) {
+    var m = $('askModal');
+    if (!m) { if (cb) cb(def); return; }        // 没有对话框就直接用默认值
+    _askCb = cb;
+    $('askTitle').textContent = title;
+    var inp = $('askInput');
+    inp.value = def || '';
+    m.classList.add('show');
+    setTimeout(function () { try { inp.focus(); inp.select(); } catch (e) { /* 忽略 */ } }, 30);
+  }
+
+  function closeAsk(ok) {
+    var m = $('askModal');
+    if (m) m.classList.remove('show');
+    var cb = _askCb;
+    _askCb = null;
+    if (ok && cb) cb($('askInput').value);
+  }
+
+  function initAskModal() {
+    if ($('askOk')) $('askOk').addEventListener('click', function () { closeAsk(true); });
+    if ($('askCancel')) $('askCancel').addEventListener('click', function () { closeAsk(false); });
+    var inp = $('askInput');
+    if (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); closeAsk(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeAsk(false); }
+      });
+    }
+  }
+
   var toastTimer = null;
   function toast(msg) {
     var t = $('toast');
@@ -875,10 +912,20 @@
     if (state.files[name] === undefined) state.files[name] = text === undefined ? '' : text;
     else if (text !== undefined) state.files[name] = text;
     state.activeFile = name;
+    clearMarks();
     setCode(state.files[name], false);
     refreshFileLabels();
     renderTree();
     saveState();
+  }
+
+  // new1.c / new2.c … 第一个没被占用的
+  function nextFileName() {
+    for (var i = 1; i < 999; i++) {
+      var n = 'new' + i + '.c';
+      if (state.files[n] === undefined) return n;
+    }
+    return 'new999.c';
   }
 
   function newFile(rawName) {
@@ -972,14 +1019,12 @@
     if (act === 'props') { toast('属性页在模拟器里是占位'); return; }
     if (act === 'addexist') { toast('模拟器没有"现有项"，直接用新建项') ; return; }
     if (act === 'additem') {
-      var nm = window.prompt('新建源文件名：', 'new1.c');
-      if (nm) newFile(nm);
+      newFile(nextFileName());
       return;
     }
     if (act === 'open' && file) { openFile(file); return; }
     if (act === 'rename' && file) {
-      var nn = window.prompt('重命名为：', file);
-      if (nn) renameFile(file, nn);
+      askText('重命名', file, function (nn) { if (nn) renameFile(file, nn); });
       return;
     }
     if (act === 'delete' && file) { deleteFile(file); }
@@ -1168,7 +1213,7 @@
       if (!errLines[key]) continue;
       var ln = parseInt(key, 10);
       if (!ln) continue;
-      h += '<div class="w" style="top:' + (lineTop(ln) + 14).toFixed(1) + 'px"></div>';
+      h += '<div class="w" style="top:' + (lineTop(ln) + codeLH() - 4).toFixed(1) + 'px"></div>';
     }
     box.innerHTML = h;
   }
@@ -1237,6 +1282,7 @@
     positionArrow(line);
     renderWavy();
     renderBrackets();
+    renderMarks();
   }
 
   // 滚动时一帧会触发好几次，合并成一次；没有 rAF 的环境（node 测试）直接同步跑
@@ -1265,8 +1311,10 @@
       else if (act === 'mark') { markSelection(); }
       else if (act === 'unmark') { clearMarks(); toast('荧光笔擦掉了'); }
       else if (act === 'gotoline') {
-        var n = parseInt(window.prompt('跳到第几行？（1 - ' + codeEl.value.split('\n').length + '）', '1'), 10);
-        if (n > 0) jumpTo(n);
+        askText('跳到第几行（1 - ' + codeEl.value.split('\n').length + '）', '1', function (v) {
+          var n = parseInt(v, 10);
+          if (n > 0) jumpTo(n);
+        });
       }
     } catch (e) {
       toast('浏览器不允许这个操作');
@@ -2580,20 +2628,32 @@
   /* ---------- 荧光笔（在代码上划重点） ---------- */
 
   function clearMarks() {
+    curMarks = [];
     var box = $('marker');
     if (box) box.innerHTML = '';
   }
 
+  var curMarks = [];
+
   function markLines(from, to, kind) {
+    curMarks.push({ from: from, to: to, kind: kind || '' });
+    renderMarks();
+  }
+
+  // 按当前滚动位置和字号重新画一遍（滚动、缩放都调它）
+  function renderMarks() {
     var box = $('marker');
     if (!box) return;
+    if (!curMarks.length) { box.innerHTML = ''; return; }
     var lines = codeEl.value.split('\n').length;
-    from = Math.max(1, Math.min(from, lines));
-    to = Math.max(from, Math.min(to, lines));
-    var h = box.innerHTML;
-    for (var ln = from; ln <= to; ln++) {
-      var top = (6 + (ln - 1) * 18 - codeEl.scrollTop).toFixed(1);
-      h += '<div class="mk' + (kind === 'blue' ? ' blue' : '') + '" style="top:' + top + 'px"></div>';
+    var h = '';
+    for (var i = 0; i < curMarks.length; i++) {
+      var a = Math.max(1, Math.min(curMarks[i].from, lines));
+      var b = Math.max(a, Math.min(curMarks[i].to, lines));
+      for (var ln = a; ln <= b; ln++) {
+        h += '<div class="mk' + (curMarks[i].kind === 'blue' ? ' blue' : '') +
+          '" style="top:' + lineTop(ln).toFixed(1) + 'px"></div>';
+      }
     }
     box.innerHTML = h;
   }
@@ -3307,6 +3367,7 @@
     });
 
     initMenus();
+    initAskModal();
     initContextMenu();
     initConsoleWindow();
     initApiModal();
