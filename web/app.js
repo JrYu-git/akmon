@@ -3060,21 +3060,18 @@
 
     // 教学面板内容交互（事件委托）
     $('teachBody').addEventListener('click', function (e) {
-      var go = e.target.closest('[data-starter]');
-      if (go) {
-        var key = go.getAttribute('data-starter');
-        var parts = key.split('-');
-        var lesson = currentLesson();
-        var ex = lesson.exercises[parseInt(parts[1], 10)];
-        if (ex && ex.starter) {
-          setCode(ex.starter);
-          toast('已把这道题的起始代码放进编辑器');
-        }
-        e.stopPropagation();
+      // 练习里的按钮必须最先处理：它们在 .ex-item 里面，
+      // 晚一步就会被"点整行 = 打勾"的分支吃掉
+      var exa = e.target.closest('[data-exa]');
+      if (exa) {
+        var spec = String(exa.getAttribute('data-exa')).split(':');
+        exAction(spec[0], spec.slice(1).join(':'));
         return;
       }
+
       var exEl = e.target.closest('.ex-item');
-      if (exEl) {
+      // 点按钮区/展开区不算"打勾"
+      if (exEl && !e.target.closest('.ex-act') && !e.target.closest('.ex-detail')) {
         var k = exEl.getAttribute('data-ex');
         state.exDone[k] = !state.exDone[k];
         saveState();
@@ -3242,13 +3239,6 @@
           refreshDailyProgressUI();
           markDailyDone();
         }
-        return;
-      }
-
-      var exa = e.target.closest('[data-exa]');
-      if (exa) {
-        var spec = String(exa.getAttribute('data-exa')).split(':');
-        exAction(spec[0], spec.slice(1).join(':'));
         return;
       }
 

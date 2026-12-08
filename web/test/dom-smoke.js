@@ -584,6 +584,15 @@ check('练习能看思路、载入模板', () => {
   }
 });
 
+check('练习按钮不会被"点整行打勾"吃掉', () => {
+  els['code'].value = '（空的）';
+  els['teachBody'].dispatch('click', {
+    target: { closest: (sel) => (sel === '[data-exa]' ? { getAttribute: () => 'load:1-2' } : null) }
+  });
+  if (els['code'].value === '（空的）') throw new Error('点"载入模板"没反应');
+  if (!els['code'].value.includes('printf')) throw new Error('载入的不是模板内容');
+});
+
 check('练习能自动判分：错→对', () => {
   // 故意写错
   els['code'].value = '#include <stdio.h>\nint main(void){ printf("错的\\n"); return 0; }';
