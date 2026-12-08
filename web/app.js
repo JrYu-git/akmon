@@ -965,11 +965,24 @@
     toast('已删除 ' + name);
   }
 
+  // 是不是"某一课的固定文件"（hello.c / loop.c …）
+  function isLessonFile(name) {
+    for (var i = 0; i < root.LESSONS.length; i++) {
+      if (fileNameFor(root.LESSONS[i]) === name) return true;
+    }
+    return false;
+  }
+
   // 解决方案 → 项目 → 文件夹 → 文件，四层
+  // 只显示当前这一课的文件 + 你自己建的文件，别的课的文件不显示
   function renderTree() {
     var el = $('tree');
     if (!el) return;
-    var names = Object.keys(state.files || {}).sort(function (a, b) { return a < b ? -1 : 1; });
+    // 当前这一课的固定文件 + 你自己建的文件；别的课的文件不显示
+    var lessonFile = fileNameFor(currentLesson());
+    var names = Object.keys(state.files || {}).filter(function (n) {
+      return n === lessonFile || !isLessonFile(n);
+    }).sort(function (a, b) { return a < b ? -1 : 1; });
     var h = '';
     h += '<div class="tree-row" data-node="solution">' +
       '<span class="tw">▾</span><span class="ico sol">▣</span>解决方案 \'CStudy\'（1 个项目）</div>';

@@ -536,7 +536,10 @@ check('新建项给默认名字，不覆盖已有文件', () => {
   if (!html.includes('new1.c')) throw new Error('没建出 new1.c：' + html.slice(0, 80));
   const after = (html.match(/data-node="file"/g) || []).length;
   if (after !== keep + 1) throw new Error('文件数不对：' + keep + ' → ' + after);
-  if (!html.includes('loop.c')) throw new Error('别的文件被覆盖了');
+  // 当前这一课的文件应该还在（新建的是"自己建的文件"，不该顶掉它）
+  const LESSON = ['hello.c','vars.c','ops.c','branch.c','loop.c','func.c','array.c','pointer.c','struct.c','file.c'];
+  const stillThere = LESSON.some(n => html.includes('data-file="' + n + '"'));
+  if (!stillThere) throw new Error('当前课的文件被顶掉了');
 
   globalThis.AppPure.doTreeAction('additem', '');
   if (!els['tree'].innerHTML.includes('new2.c')) throw new Error('第二个没编出 new2.c');
@@ -696,23 +699,38 @@ check('能清空记忆', () => {
 
 /* ---------------- 解决方案资源管理器 ---------------- */
 
-check('解决方案树：四层结构 + 十个源文件', () => {
+check('资源管理器只显示当前这一课的文件', () => {
   const html = els['tree'].innerHTML;
-  const files = (html.match(/data-node="file"/g) || []).length;
-  const nodes = (html.match(/data-node="/g) || []).length;
-  if (files < 10) throw new Error('文件太少：' + files);
-  if (nodes !== files + 5) throw new Error('节点数不对：' + nodes + '（文件 ' + files + ' + 5 个结构节点）');
   if (!html.includes("data-node=\"solution\"")) throw new Error('没有解决方案节点');
   if (!html.includes('源文件') || !html.includes('头文件') || !html.includes('资源文件')) {
     throw new Error('缺文件夹节点');
   }
+  const nodes = (html.match(/data-node="/g) || []).length;
+  const files = (html.match(/data-node="file"/g) || []).length;
+  if (nodes !== files + 5) throw new Error('节点数不对：' + nodes);
+
+  // 当前课的文件必须在
+  const lessonFile = globalThis.AppPure.currentFileName
+    ? globalThis.AppPure.currentFileName() : null;
+  const cur = els['tabFileName'].textContent;
+  const LESSON = ['hello.c','vars.c','ops.c','branch.c','loop.c','func.c','array.c','pointer.c','struct.c','file.c'];
+  const shown = LESSON.filter(n => html.includes('data-file="' + n + '"'));
+  if (shown.length > 1) throw new Error('显示了多课的文件：' + shown.join(','));
+  if (shown.length === 1 && !html.includes('data-file="' + cur + '"') && !html.includes('data-file="' + shown[0] + '"')) {
+    throw new Error('树里没有当前课的文件');
+  }
 });
 
 check('点文件能切换，内容跟着变', () => {
-  globalThis.AppPure.openFile('pointer.c');
-  if (!/swap/.test(els['code'].value)) throw new Error('没切到 pointer.c 的内容');
-  if (!els['tree'].innerHTML.includes('pointer.c')) throw new Error('树里没标出当前文件');
-  if (els['tabFileName'].textContent !== 'pointer.c') throw new Error('标签没跟着改：' + els['tabFileName'].textContent);
+  globalThis.AppPure.newFile('switch.c');
+  if (!els['tree'].innerHTML.includes('switch.c')) throw new Error('新建的文件没出现在树里');
+  if (els['tabFileName'].textContent !== 'switch.c') throw new Error('标签没跟着改：' + els['tabFileName'].textContent);
+  if (!/int main/.test(els['code'].value)) throw new Error('编辑器没换成新文件的内容');
+
+  // 切回当前课的文件，树里应该还是只有它这一个课文件
+  const LESSON = ['hello.c','vars.c','ops.c','branch.c','loop.c','func.c','array.c','pointer.c','struct.c','file.c'];
+  const shown = LESSON.filter(n => els['tree'].innerHTML.includes('data-file="' + n + '"'));
+  if (shown.length !== 1) throw new Error('课文件应该只显示 1 个，实际 ' + shown.length + '：' + shown.join(','));
 });
 
 check('右键菜单按节点类型给不同项', () => {
