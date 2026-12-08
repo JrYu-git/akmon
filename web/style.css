@@ -1337,6 +1337,7 @@ html, body {
   width: 1px;
   background: repeating-linear-gradient(180deg, #e6e6e6 0 3px, transparent 3px 7px);
 }
+#wavy .w.seg { right: auto; }
 #wavy .w {
   position: absolute;
   left: 0; right: 0;

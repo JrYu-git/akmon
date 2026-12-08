@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
 
   /* ==================== 纯函数 ==================== */
 
@@ -1085,6 +1085,40 @@
 
   var codeEl, hlEl, gutterEl;
   var errLines = {};
+  var errRanges = [];          // { line, col, len }：精确到词的位置
+
+  // 从报错原文里把"出错的那个词"抠出来，再在这一行里找它的列号。
+  // 解释器在消息里已经用引号标了出事的词，所以这里不用改解释器。
+  function errorRange(err) {
+    var lines = codeEl.value.split('\n');
+    var lineText = lines[err.line - 1] || '';
+    if (!lineText) return null;
+
+    var m = /（卡在 "([^"]*)"）/.exec(err.cError);
+    var token = m ? m[1] : null;
+    var at = -1;
+    if (token) {
+      at = lineText.lastIndexOf(token);
+      if (at >= 0) return { col: at + 1, len: token.length };
+    }
+    var m2 = /[“"]([^”"]{1,40})[”"]/.exec(err.cError);
+    if (m2) {
+      var t2 = m2[1];
+      at = lineText.indexOf(t2);
+      if (at < 0) at = lineText.lastIndexOf(t2);
+      if (at >= 0) return { col: at + 1, len: t2.length };
+    }
+    return null;
+  }
+
+  function pushErrRange(err) {
+    var r = errorRange(err);
+    if (r) {
+      errRanges.push({ line: err.line, col: r.col, len: r.len });
+      return r;
+    }
+    return null;
+  }
 
   function setCode(text, remember) {
     codeEl.value = text;
@@ -1225,11 +1259,21 @@
   function renderWavy() {
     var box = $('wavy');
     if (!box) return;
+    var cw = charWidth();
     var h = '';
+    var covered = {};
+
+    for (var i = 0; i < errRanges.length; i++) {
+      var r = errRanges[i];
+      covered[r.line] = true;
+      h += '<div class="w seg" style="top:' + (lineTop(r.line) + codeLH() - 4).toFixed(1) +
+        'px;left:' + (10 + (r.col - 1) * cw).toFixed(1) +
+        'px;width:' + Math.max(cw, r.len * cw).toFixed(1) + 'px"></div>';
+    }
     for (var key in errLines) {
       if (!errLines[key]) continue;
       var ln = parseInt(key, 10);
-      if (!ln) continue;
+      if (!ln || covered[ln]) continue;
       h += '<div class="w" style="top:' + (lineTop(ln) + codeLH() - 4).toFixed(1) + 'px"></div>';
     }
     box.innerHTML = h;
@@ -1411,7 +1455,8 @@
       var cls = it.level === 'error' ? 'err' : 'warn';
       var head = (it.level === 'error' ? 'error' : 'warning') +
         (it.code ? ' ' + it.code : '') + ': ';
-      h += '<div class="' + cls + '"><span class="link" data-jump="' + it.line + '">' +
+      h += '<div class="' + cls + '"><span class="link" data-jump="' + it.line + '"' +
+        (it.col ? ' data-col="' + it.col + '"' : '') + '>' +
         esc(currentFileName()) + '(' + it.line + ')</span> ' +
         head + esc(it.text) +
         (it.hint ? '<div class="errhint">' + esc(it.hint) + '</div>' : '') + '</div>';
@@ -1422,6 +1467,7 @@
   function build() {
     var src = codeEl.value;
     errLines = {};
+    errRanges = [];
     var r = window.MiniC.parseOnly(src);
     var items = [];
     var fnName = currentFileName();
@@ -1452,10 +1498,11 @@
     // 语法错误：一次只报第一条，和 VC 的做法一致
     if (r.error) {
       errLines[r.error.line] = true;
+      var rg = pushErrRange(r.error);
       outLine('1>' + fnName + '(' + r.error.line + '): <span class="err">error ' +
         (r.error.code || '') + '</span>: ' + esc(r.error.cError));
       items.push({ level: 'error', line: r.error.line, text: r.error.cError,
-        code: r.error.code, hint: r.error.hint });
+        code: r.error.code, hint: r.error.hint, col: rg ? rg.col : 0 });
       return fail();
     }
 
@@ -1481,7 +1528,8 @@
         var ne = r.nameErrors[n];
         errLines[ne.line] = true;
         outLine('1>' + fnName + '(' + ne.line + '): <span class="err">error</span>: ' + esc(ne.text));
-        items.push({ level: 'error', line: ne.line, text: ne.text });
+        var rgn = pushErrRange({ line: ne.line, cError: ne.text });
+        items.push({ level: 'error', line: ne.line, text: ne.text, col: rgn ? rgn.col : 0 });
       }
       return fail();
     }
@@ -1556,9 +1604,12 @@
     if (!r.ok) {
       var e = r.error;
       errLines[e.line] = true;
+      pushErrRange(e);
       html += '<span style="color:#ff8a80">\n--- 程序在这里停住了 ---\n第 ' + e.line + ' 行：' + esc(e.cError) + '</span>';
       setStatus('运行出错');
-      renderErrList([{ level: 'error', line: e.line, text: e.cError, code: e.code, hint: e.hint }]);
+      var rgr = pushErrRange(e);
+      renderErrList([{ level: 'error', line: e.line, text: e.cError, code: e.code,
+        hint: e.hint, col: rgr ? rgr.col : 0 }]);
       refreshEditor();
     } else {
       html += '<span class="pause">请按任意键继续. . .</span>';
@@ -1620,6 +1671,7 @@
   function loadLesson(id) {
     state.lessonId = id;
     errLines = {};
+    errRanges = [];
     state.dbg = { active: false, trace: [], idx: 0, breakpoints: {}, result: null };
     var lesson = currentLesson();
     var name = fileNameFor(lesson);
@@ -1789,6 +1841,7 @@
 
     var src = codeEl.value;
     errLines = {};
+    errRanges = [];
     var chk = window.MiniC.parseOnly(src);
     if (!chk.ok) {
       var msg = chk.error ? ('第 ' + chk.error.line + ' 行: ' + chk.error.cError)
@@ -3307,7 +3360,8 @@
       var jump = e.target.closest('[data-jump]');
       if (jump) {
         var ln = parseInt(jump.getAttribute('data-jump'), 10);
-        jumpTo(ln);
+        var cl = parseInt(jump.getAttribute('data-col'), 10);
+        jumpTo(ln, cl);
       }
     });
 
@@ -3414,11 +3468,12 @@
     }
   }
 
-  function jumpTo(line) {
+  function jumpTo(line, col) {
     var v = codeEl.value;
     var lines = v.split('\n');
     var pos = 0;
     for (var i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    if (col > 0) pos += col - 1;
     codeEl.focus();
     codeEl.setSelectionRange(pos, pos);
     var lh = codeLH();

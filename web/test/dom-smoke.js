@@ -779,8 +779,16 @@ check('删掉分号会报 C2143', () => {
 check('出错的行会画红色波浪线', () => {
   els['code'].value = 'int main(void) { printf("%d", y); return 0; }';
   key({ ctrlKey: true, shiftKey: true, key: 'B' });      // 未声明变量 → 生成失败
-  const n = (els['wavy'].innerHTML.match(/class="w"/g) || []).length;
+  const n = (els['wavy'].innerHTML.match(/class="w/g) || []).length;
   if (n !== 1) throw new Error('应该有 1 条波浪线，实际 ' + n);
+  // 应该只标"y"那一个字符，不是整行
+  const html = els['wavy'].innerHTML;
+  if (!html.includes('left:')) throw new Error('没算出列号：' + html);
+  if (!html.includes('width:')) throw new Error('没算宽度：' + html);
+  var w = parseFloat((/width:([\d.]+)px/.exec(html) || [])[1]);
+  if (!(w > 0 && w <= 20)) throw new Error('宽度应该只盖住一个词，实际 ' + w);
+  var left = parseFloat((/left:([\d.]+)px/.exec(html) || [])[1]);
+  if (!(left > 10)) throw new Error('起点不对，应该在行内某列：' + left);
 });
 
 check('括号匹配会同时高亮一对', () => {
