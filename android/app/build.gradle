@@ -1,0 +1,91 @@
+plugins {
+    id 'com.android.application'
+}
+
+/*
+ * 网页资源不放进 git：打包时从仓库根目录的 web/ 复制过来，再叠上 web-mobile/。
+ * 这样「改了网页」和「打出来的 APK」永远是同一份，不会出现 assets 里还是旧代码。
+ */
+def webSrc = file("$rootDir/../web")
+def mobileSrc = file("$rootDir/web-mobile")
+def assetGen = layout.buildDirectory.dir('generated/webAssets')
+
+tasks.register('syncWeb', Sync) {
+    from(webSrc) {
+        exclude 'test/**'
+        exclude '预览*.png'
+        exclude '*.py'
+        exclude '*.command'
+        exclude '*.bat'
+    }
+    from(mobileSrc)
+    into assetGen.map { it.dir('web') }
+    doLast {
+        // 手机上才需要的两个文件，注入到复制出来的 index.html 里；
+        // 仓库里那份 index.html 保持干净，桌面浏览器不受影响。
+        def idx = new File(assetGen.get().asFile, 'web/index.html')
+        if (!idx.exists()) throw new GradleException("找不到 $idx，web/ 里应该有 index.html")
+        def html = idx.getText('UTF-8')
+        if (!html.contains('mobile.css')) {
+            html = html.replace('</head>', '  <link rel="stylesheet" href="mobile.css">\n</head>')
+        }
+        if (!html.contains('mobile.js')) {
+            html = html.replace('</body>', '  <script src="mobile.js"></script>\n</body>')
+        }
+        if (!html.contains('mobile.js')) throw new GradleException('mobile.js 没注入进去，index.html 结构变了？')
+        idx.setText(html, 'UTF-8')
+        logger.lifecycle("已同步网页资源到 ${assetGen.get().asFile}")
+    }
+}
+
+android {
+    namespace 'com.lishi.akmon'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.lishi.akmon"
+        minSdk 24
+        targetSdk 34
+        versionCode 3
+        versionName "1.1.0"
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += [assetGen.get().asFile]
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            // 用调试证书签名：能装、能覆盖升级，但不能上架（上架要自己的 keystore）
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        resources {
+            excludes += ['META-INF/*.kotlin_module', 'META-INF/LICENSE*', 'META-INF/NOTICE*']
+        }
+    }
+}
+
+// 合并 assets 之前必须先同步网页，否则打进去的是空的
+tasks.configureEach { t ->
+    if (t.name.startsWith('merge') && t.name.endsWith('Assets')) {
+        t.dependsOn('syncWeb')
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.8.0'
+}

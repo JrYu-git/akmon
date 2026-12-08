@@ -1,0 +1,50 @@
+# 每次改网页或改 Android 工程，自动打一个能直接装的 debug APK。
+# 不用本地装 Android SDK：CI 会自己拉。
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: 打 APK
+        run: gradle -p android assembleDebug
+
+      - name: 确认网页资源打进去了
+        run: |
+          ls -lh android/app/build/outputs/apk/debug/
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c "assets/web/" | xargs echo "assets/web 里的文件数:"
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lishi-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

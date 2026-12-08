@@ -1,0 +1,399 @@
+/* ============================================================
+   砺石 · 手机端适配（只改布局，不碰页面逻辑）
+   仅当视口宽度 < 820px 时生效；桌面三种栏布局保持原样。
+   ============================================================ */
+
+/* 手机端才出现的元素，默认隐藏 */
+.mnav, .mdrawer-mask, .mnav-out { display: none; }
+
+@media (max-width: 819px), (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+
+  html, body {
+    font-size: 15px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+
+  /* ---------- 窗口骨架 ---------- */
+  .titlebar {
+    flex: 0 0 38px;
+    height: 38px;
+    padding-left: 10px;
+  }
+  .titlebar .tb-title { font-size: 14px; }
+  .titlebar .icon { width: 20px; height: 20px; font-size: 12px; }
+  .winbtn { width: 44px; font-size: 14px; }
+  .winbtn[title="最小化"], .winbtn[title="最大化"] { display: none; }
+
+  .menubar { display: none !important; }
+
+  /* ---------- 顶部切换条 ---------- */
+  .mnav {
+    display: flex;
+    flex: 0 0 56px;
+    height: 56px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    background: #fff;
+    border-bottom: 1px solid #cfcfcf;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    z-index: 100;
+  }
+  .mnav::-webkit-scrollbar { display: none; }
+  .mnav-btn {
+    flex: 0 0 auto;
+    min-width: 62px;
+    height: 44px;
+    padding: 0 14px;
+    font-family: inherit;
+    font-size: 15px;
+    color: #333;
+    background: #f4f4f4;
+    border: 1px solid #d6d6d6;
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
+  .mnav-btn.active {
+    background: #2f6fb5;
+    border-color: #2f6fb5;
+    color: #fff;
+    font-weight: 700;
+  }
+  .mnav-btn.mnav-files { border-style: dashed; }
+
+  /* ---------- 工具栏：可横滑，44px 触控 ---------- */
+  .toolbar {
+    flex: 0 0 54px;
+    height: 54px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar .grip { display: none; }
+  .tbtn {
+    min-width: 44px;
+    height: 44px;
+    font-size: 19px;
+    border-radius: 6px;
+  }
+  .tbtn.wide {
+    width: auto;
+    min-width: 78px;
+    padding: 0 18px;
+    font-size: 16px;
+  }
+  .tsep { height: 30px; margin: 0 5px; }
+
+  /* ---------- 主体 ---------- */
+  .main {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* 解决方案树 → 左侧抽屉 */
+  .sol-explorer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 84%;
+    max-width: 360px;
+    z-index: 120;
+    transform: translateX(-103%);
+    transition: transform .18s ease;
+    box-shadow: 3px 0 18px rgba(0, 0, 0, .28);
+  }
+  body.mdrawer .sol-explorer { transform: none; }
+  .tree-row {
+    height: 44px;
+    font-size: 15px;
+  }
+  .panel-title { flex-basis: 30px; height: 30px; font-size: 13px; }
+
+  /* 抽屉遮罩 */
+  .mdrawer-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 110;
+    background: rgba(0, 0, 0, .3);
+  }
+  body.mdrawer .mdrawer-mask { display: block; }
+
+  /* 编辑器占满 */
+  .editor-wrap {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+  }
+  .tabstrip { flex-basis: 38px; height: 38px; }
+  .tab { height: 36px; font-size: 14px; padding: 0 16px; }
+  .tab.active { height: 38px; }
+
+  /* 代码区：横向滚动、绝不换行 */
+  .gutter {
+    flex-basis: 40px;
+    width: 40px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  #hl, #code {
+    font-size: 14px;
+    line-height: 20px;
+    padding: 8px 10px;
+  }
+  #code { -webkit-overflow-scrolling: touch; }
+
+  /* 教学面板 → 全屏切换 */
+  .teach {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    flex: 1 1 auto;
+    z-index: 90;
+    border-left: 0;
+    transform: translateX(102%);
+    transition: transform .18s ease;
+  }
+  .teach.collapsed { display: flex; }
+  body.mnav-open .teach { transform: none; }
+  .teach-head { display: none; }
+  .teach-tabs { display: none; }
+  .teach-body {
+    font-size: 16px;
+    line-height: 1.75;
+    padding: 14px 16px 40px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .teach-body .les-title { font-size: 19px; }
+  .teach-body .les-sub, .teach-body .les-goal { font-size: 14px; }
+
+  /* 课程/练习/自测里的可点条目 */
+  .lesson-select { height: 44px; font-size: 15px; }
+  .ex-item { min-height: 48px; padding: 10px 4px; font-size: 15px; }
+  .ex-item .hint { font-size: 13px; }
+  .ex-item .go {
+    min-width: 64px;
+    min-height: 36px;
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+  .qcard { padding: 12px; }
+  .qcard .q { font-size: 15px; line-height: 1.6; }
+  .qopt {
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 15px;
+    align-items: flex-start;
+  }
+  .qopt .om { width: 18px; flex-basis: 18px; font-size: 15px; }
+  .qexp { font-size: 14px; line-height: 1.7; }
+  .askbtn { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+  .map-pt, .map-les { min-height: 40px; }
+  .dl-task { min-height: 44px; }
+  .mbtn { min-height: 44px; font-size: 15px; padding: 8px 18px; }
+
+  /* 题库 */
+  .bank-bar { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .bank-q { flex: 1 1 100%; height: 44px; font-size: 15px; }
+  .bank-d { flex: 1 1 45%; height: 44px; font-size: 14px; }
+  .bank-hide { min-height: 44px; display: flex; align-items: center; font-size: 14px; }
+  .bk-row { min-height: 44px; font-size: 15px; }
+  .bk-head { padding: 10px 8px; font-size: 15px; }
+  .bk-link { min-height: 36px; display: inline-flex; align-items: center; }
+
+  /* 问老师 */
+  .chat-bar { flex-basis: 44px; gap: 4px; }
+  .chat-bar .chip { min-height: 36px; font-size: 14px; display: inline-flex; align-items: center; }
+  .chat-bar .mini { min-height: 36px; font-size: 14px; padding: 0 10px; }
+  .chat-input { padding: 8px; gap: 8px; }
+  .chat-input textarea {
+    font-size: 16px;
+    min-height: 44px;
+    max-height: 120px;
+  }
+  .chat-input button { height: 44px; font-size: 15px; }
+  .chat-input .attach { width: 44px; font-size: 18px; }
+  .bubble { font-size: 15px; }
+
+  /* ---------- 底部输出面板：可收起 ---------- */
+  .bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 48vh;
+    max-height: 560px;
+    flex: none;
+    z-index: 140;
+    transform: translateY(103%);
+    transition: transform .18s ease;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, .25);
+    border-top: 1px solid #a9a9a9;
+  }
+  body.mout .bottom { transform: none; }
+  body.mnav-debug .bottom {
+    transform: none;
+    top: 38px;
+    bottom: 0;
+    height: auto;
+    max-height: none;
+    z-index: 150;
+  }
+  .btabs {
+    flex: 0 0 44px;
+    height: 44px;
+    align-items: center;
+    padding-left: 6px;
+    gap: 4px;
+  }
+  .btab {
+    height: 38px;
+    padding: 0 12px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    border-radius: 6px 6px 0 0;
+  }
+  .btab.active { height: 40px; }
+  .bsheet-close {
+    margin-left: auto;
+    margin-right: 6px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    font-size: 20px;
+    color: #555;
+  }
+  .bout { font-size: 14px; line-height: 1.55; padding: 8px 10px; }
+  .dbg-bar { flex-wrap: wrap; gap: 6px; padding: 6px; }
+  .dbtn { min-height: 40px; font-size: 14px; }
+  .dbg-cols { flex-direction: column; }
+  .dbg-col, .dbg-col.narrow { width: 100%; flex: 1 1 auto; min-height: 120px; }
+  .dbg-h { font-size: 14px; }
+  .dbg-list { font-size: 14px; }
+
+  /* 输出面板入口按钮 */
+  .mnav-out {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 160;
+    width: 52px;
+    height: 44px;
+    border: 1px solid #2f6fa0;
+    border-radius: 22px;
+    background: #2f6fb5;
+    color: #fff;
+    font-size: 14px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .3);
+    touch-action: manipulation;
+  }
+
+  /* 面板打开时隐藏悬浮入口 */
+  body.mout .mnav-out, body.mnav-debug .mnav-out { display: none; }
+
+  /* ---------- 状态栏 ---------- */
+  .statusbar {
+    flex: 0 0 24px;
+    height: 24px;
+    font-size: 12px;
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .statusbar .st:nth-last-child(-n+2) { display: none; }
+
+  /* ---------- 控制台窗口（运行输出） ---------- */
+  .console-win {
+    left: 8px;
+    right: 8px;
+    top: 46px;
+    bottom: auto;
+    width: auto;
+    height: auto;
+    max-height: 62vh;
+    transform: none;
+    z-index: 300;
+    border-radius: 10px;
+  }
+  .cw-title { height: 40px; flex-basis: 40px; font-size: 13px; }
+  .cw-title .cwb { width: 44px; height: 40px; font-size: 16px; }
+  .cw-body { font-size: 14px; padding: 10px; max-height: 44vh; }
+  .cw-foot { flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
+  .cw-foot input { height: 44px; font-size: 15px; flex: 1 1 auto; min-width: 0; }
+  .cw-foot button { min-height: 44px; font-size: 15px; flex: 0 0 auto; }
+  /* 底部面板打开时，控制台再矮一截，保证下面的面板露出来 */
+  body.mout .console-win, body.mnav-debug .console-win { max-height: 44vh; }
+  body.mout .cw-body, body.mnav-debug .cw-body { max-height: 31vh; }
+
+  /* ---------- 弹窗 ---------- */
+  .modal-box {
+    width: 94vw;
+    max-height: 90vh;
+    border-radius: 8px;
+  }
+  .modal-head, .modal-body { font-size: 15px; }
+  .modal-body .fin { min-height: 44px; font-size: 15px; }
+  .modal-x { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+  .modal-row .mbtn { flex: 1; }
+
+  /* 图片、表格不撑破 */
+  .teach-body img, .bubble img { max-width: 100%; height: auto; }
+  .teach-body pre { overflow-x: auto; }
+
+  /* 触屏不依赖 hover */
+  .qopt:hover, .ex-item:hover, .tbtn:hover, .mbtn:hover { background: inherit; }
+  .qopt:active { background: #eaf3fb; }
+  .tbtn:active, .mbtn:active, .mnav-btn:active { filter: brightness(.92); }
+}
+
+/* 横屏手机：减少纵向占用 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .mnav { flex-basis: 48px; height: 48px; }
+  .mnav-btn { height: 40px; min-width: 56px; font-size: 14px; }
+  .toolbar { flex-basis: 46px; height: 46px; }
+  .tbtn { height: 40px; min-width: 40px; font-size: 17px; }
+  .titlebar { flex-basis: 32px; height: 32px; }
+  body.mnav-debug .bottom { top: 32px; }
+  .bottom { height: 52vh; }
+  .console-win { top: 40px; max-height: 74vh; }
+  .cw-body { max-height: 40vh; }
+}
+
+/* 触控尺寸补强（追加，确保常见按钮 >= 44px） */
+@media (max-width: 819px), (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+  .bk-row .wbtn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+  .bk-row .ck { width: 20px; height: 20px; flex-basis: 20px; }
+  .bk-row .pid { font-size: 13px; }
+  .bank-bar .bank-hide { flex: 1 1 100%; }
+  .ex-item .go { min-height: 44px; min-width: 72px; }
+  .askbtn { min-height: 44px; }
+  .dbtn { min-height: 44px; }
+  .btab { height: 44px; }
+  .btab.active { height: 44px; }
+  .chat-bar { flex-basis: 50px; }
+  .chat-bar .chip, .chat-bar .mini { min-height: 44px; }
+  .sb-item, .sb-tpl-item, .filecard { min-height: 44px; }
+  .sb-acts button, .dl-acts button { min-height: 44px; }
+}

@@ -1,0 +1,13 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# 本机路径，不该进仓库（每台机器不一样）
+local.properties
+
+# 产物
+*.apk
+*.aab
+*.jks
+*.keystore
