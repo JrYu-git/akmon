@@ -1461,8 +1461,6 @@ html, body {
 .ex-notes { font-size: 11.5px; color: #444; margin-top: 6px; }
 .ex-notes ul { margin: 4px 0 0 16px; padding: 0; }
 .ex-notes li { margin: 2px 0; line-height: 1.55; }
-.ex-act { margin-top: 4px; }
-
 .tip-box {
   margin-top: 6px;
   padding: 6px 9px;
@@ -1485,7 +1483,7 @@ html, body {
 .warn-box b { color: #a33a2a; margin-right: 6px; }
 
 /* 练习：操作按钮与展开区 */
-.ex-act { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
+.ex-act { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }   /* 例题和练习共用 */
 .exbtn {
   font-size: 10.5px;
   padding: 1px 8px;

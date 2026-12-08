@@ -20,6 +20,13 @@ const CASES = [
   { file: 'lessons/08-pointer/pointer.c', knownDiff: ['地址'] },
 ];
 
+try {
+  execFileSync('clang', ['--version'], { stdio: 'ignore' });
+} catch (e) {
+  console.error('找不到 clang，没法做"和真编译器对比"的测试（Ubuntu: apt install clang）');
+  process.exit(1);
+}
+
 let pass = 0, fail = 0;
 
 for (const c of CASES) {

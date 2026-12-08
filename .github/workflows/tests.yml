@@ -1,0 +1,37 @@
+# 每次 push 跑四套测试。挂一片红比装完打不开强。
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 解释器和 clang 逐行对比
+        working-directory: web
+        run: node test/run.js
+
+      - name: 语言功能与报错质量
+        working-directory: web
+        run: node test/features.js
+
+      - name: AI 客户端（流式协议、错误翻译）
+        working-directory: web
+        run: node test/chat.js
+
+      - name: 界面接线
+        working-directory: web
+        run: node test/dom-smoke.js

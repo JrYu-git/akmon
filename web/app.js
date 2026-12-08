@@ -1231,12 +1231,21 @@
     a.style.top = (6 + (line - 1) * codeLH() - codeEl.scrollTop) + 'px';
   }
 
-  function refreshOverlays() {
+  function refreshOverlaysNow() {
     var line = currentDebugLine();
     positionDebugLine(line);
     positionArrow(line);
     renderWavy();
     renderBrackets();
+  }
+
+  // 滚动时一帧会触发好几次，合并成一次；没有 rAF 的环境（node 测试）直接同步跑
+  var _overlayRaf = 0;
+  function refreshOverlays() {
+    var raf = window.requestAnimationFrame;
+    if (!raf) { refreshOverlaysNow(); return; }
+    if (_overlayRaf) return;
+    _overlayRaf = raf(function () { _overlayRaf = 0; refreshOverlaysNow(); });
   }
 
   /* ---------- 编辑器右键菜单 ---------- */

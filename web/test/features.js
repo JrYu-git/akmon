@@ -225,5 +225,23 @@ err('调用未定义函数', H + `int main(void){foo();return 0;}`, '没定义�
   else { fail++; console.log('FAIL  C89 提示：for 内声明 没有触发', JSON.stringify(r.lint)); }
 })();
 
+/* ---- 回归：这些是真实踩过的坑，改动解释器时别再踩回去 ---- */
+
+ok('声明符：int *a, b 里 b 不是指针',
+  '#include <stdio.h>\nint main(void){ int *a, b; b = 5; printf("%d\\n", b); return 0; }',
+  '5');
+
+ok('结构体指针：p++ 要跨过整个结构体',
+  '#include <stdio.h>\nstruct s { int x; int y; };\nint main(void){ struct s a[3] = {{1,2},{3,4},{5,6}}; struct s *p; p = a; p++; printf("%d\\n", p->x); return 0; }',
+  '3');
+
+ok('结构体数组名参与比较时退化成首地址',
+  '#include <stdio.h>\nstruct s { int x; };\nint main(void){ struct s a[3] = {{1},{2},{3}}; struct s *p; int n = 0; for (p = a; p < a + 3; p++) n++; printf("%d\\n", n); return 0; }',
+  '3');
+
+ok('sizeof 字符串字面量含末尾 \\0',
+  '#include <stdio.h>\nint main(void){ printf("%d\\n", (int)sizeof("abcd")); return 0; }',
+  '5');
+
 console.log('\n通过 ' + pass + ' / ' + (pass + fail));
 process.exit(fail ? 1 : 0);
