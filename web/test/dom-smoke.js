@@ -81,7 +81,10 @@ const docListeners = {};
 const selCache = {};
 const documentStub = {
   readyState: 'complete',
-  documentElement: { requestFullscreen() {} },
+  documentElement: {
+    requestFullscreen() {},
+    style: { _v: {}, setProperty(k, v) { this._v[k] = v; }, removeProperty(k) { delete this._v[k]; } }
+  },
   fullscreenElement: null,
   getElementById: el,
   querySelectorAll(sel) {
@@ -560,6 +563,36 @@ check('右键菜单能弹出来，全选能用', () => {
     target: { closest: (q) => (q === '[data-ctx]' ? { getAttribute: () => 'selectall' } : null) }
   });
   if (els['ctxMenu'].classList.contains('show')) throw new Error('点完没关闭');
+});
+
+/* ---------------- 编辑器字号 ---------------- */
+
+check('状态栏能放大/缩小字号，行高跟着变', () => {
+  const root = documentStub.documentElement;
+  const before = parseFloat(root.style._v['--code-fs']);
+  el('fsPlus').dispatch('click', {});
+  const after = parseFloat(root.style._v['--code-fs']);
+  if (!(after === before + 1)) throw new Error('字号没加 1：' + before + ' -> ' + after);
+  if (root.style._v['--code-lh'] !== Math.round(after * 18 / 13) + 'px') {
+    throw new Error('行高没跟着变：' + root.style._v['--code-lh']);
+  }
+  if (!(parseFloat(root.style._v['--gutter-w']) > 46)) throw new Error('行号栏没变宽');
+
+  el('fsMinus').dispatch('click', {});
+  if (parseFloat(root.style._v['--code-fs']) !== before) throw new Error('缩小没生效');
+});
+
+check('Ctrl+滚轮 缩放，Ctrl+0 复位', () => {
+  const root = documentStub.documentElement;
+  els['code'].dispatch('wheel', { ctrlKey: true, deltaY: -1, preventDefault() {} });
+  const zoomed = parseFloat(root.style._v['--code-fs']);
+  if (!(zoomed > 13)) throw new Error('Ctrl+滚轮没放大：' + zoomed);
+
+  key({ ctrlKey: true, key: '0' });
+  if (root.style._v['--code-fs'] !== '13px') throw new Error('Ctrl+0 没复位：' + root.style._v['--code-fs']);
+
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (saved.codeFS !== 13) throw new Error('字号没存进 localStorage：' + saved.codeFS);
 });
 
 /* ---------------- 控制台窗口：拖动 / 缩放 ---------------- */

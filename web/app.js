@@ -647,6 +647,7 @@
     vdisk: {},
     snippets: [],
     sandboxFile: false,
+    codeFS: 13,
     daily: { date: '', stageIdx: 0, ids: [], reviewId: null, taskId: null, taskPassed: false, streak: 0, lastDone: '' },
     quizView: 'daily',
     lessonMap: false
@@ -670,6 +671,7 @@
         state.daily = Object.assign(state.daily, s.daily);
       }
       state.quizView = s.quizView || 'daily';
+      state.codeFS = s.codeFS || 13;
       state.snippets = s.snippets || [];
       if (s.bank) {
         state.bank.done = s.bank.done || {};
@@ -689,6 +691,7 @@
         vdisk: state.vdisk,
         daily: state.daily,
         quizView: state.quizView,
+        codeFS: state.codeFS,
         snippets: state.snippets,
         bank: { done: state.bank.done, open: state.bank.open, hideDone: state.bank.hideDone },
         quiz: { answers: state.quiz.answers, filter: state.quiz.filter }
@@ -745,6 +748,35 @@
     return t ? t.line : 0;
   }
 
+  /* ---------- 编辑器字号 ---------- */
+
+  var CODE_FS_MIN = 10, CODE_FS_MAX = 28, CODE_FS_DEFAULT = 13;
+
+  function codeLH() {
+    return Math.round((state.codeFS || CODE_FS_DEFAULT) * 18 / 13);
+  }
+
+  function applyCodeFontVars() {
+    var root = document.documentElement;
+    if (root && root.style && root.style.setProperty) {
+      root.style.setProperty('--code-fs', (state.codeFS || CODE_FS_DEFAULT) + 'px');
+      root.style.setProperty('--code-lh', codeLH() + 'px');
+      root.style.setProperty('--gutter-w', Math.round((state.codeFS || CODE_FS_DEFAULT) * 3.6) + 'px');
+    }
+    _charW = 0;
+    var lab = $('fsLabel');
+    if (lab) lab.textContent = String(state.codeFS || CODE_FS_DEFAULT);
+  }
+
+  function applyCodeFont(fs) {
+    var v = Math.max(CODE_FS_MIN, Math.min(CODE_FS_MAX, Math.round(fs)));
+    if (v === state.codeFS) return;
+    state.codeFS = v;
+    applyCodeFontVars();
+    saveState();
+    refreshEditor();
+  }
+
   function refreshEditor() {
     var src = codeEl.value;
     hlEl.innerHTML = highlight(src) + '\n';
@@ -769,7 +801,7 @@
     if (!el) return;
     if (!line) { el.style.display = 'none'; return; }
     el.style.display = 'block';
-    el.style.top = (6 + (line - 1) * 18 - codeEl.scrollTop) + 'px';
+    el.style.top = (6 + (line - 1) * codeLH() - codeEl.scrollTop) + 'px';
   }
 
   function syncScroll() {
@@ -794,7 +826,8 @@
   function charWidth() {
     if (_charW) return _charW;
     var probe = document.createElement('span');
-    probe.style.cssText = 'position:absolute;left:-9999px;top:0;font:13px Consolas,Menlo,"Courier New",monospace;white-space:pre';
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;font:' + (state.codeFS || 13) +
+      'px Consolas,Menlo,"Courier New",monospace;white-space:pre';
     probe.textContent = '0123456789';
     document.body.appendChild(probe);
     var w = probe.getBoundingClientRect().width / 10;
@@ -804,7 +837,7 @@
   }
 
   function lineTop(line) {
-    return 6 + (line - 1) * 18 - codeEl.scrollTop;
+    return 6 + (line - 1) * codeLH() - codeEl.scrollTop;
   }
 
   // 每 4 个空格一条虚线，只画到这份代码里最深的缩进
@@ -895,7 +928,7 @@
     if (!a) return;
     if (!line) { a.style.display = 'none'; return; }
     a.style.display = 'block';
-    a.style.top = (6 + (line - 1) * 18 - codeEl.scrollTop) + 'px';
+    a.style.top = (6 + (line - 1) * codeLH() - codeEl.scrollTop) + 'px';
   }
 
   function refreshOverlays() {
@@ -1338,7 +1371,7 @@
   /* ---------- 调试器 ---------- */
 
   function scrollToLine(line) {
-    var lh = 18;
+    var lh = codeLH();
     var want = (line - 1) * lh - 3 * lh;
     codeEl.scrollTop = Math.max(0, want);
     syncScroll();
@@ -2415,6 +2448,7 @@
     gutterEl = $('gutter');
 
     loadState();
+    applyCodeFontVars();
 
     codeEl.addEventListener('input', function () {
       state.code[state.lessonId] = codeEl.value;
@@ -2423,6 +2457,16 @@
       saveState();
     });
     codeEl.addEventListener('scroll', syncScroll);
+
+    codeEl.addEventListener('wheel', function (e) {
+      if (!(e.ctrlKey || e.metaKey)) return;      /* 普通滚动不拦 */
+      if (e.preventDefault) e.preventDefault();
+      applyCodeFont(state.codeFS + (e.deltaY < 0 ? 1 : -1));
+    }, { passive: false });
+
+    if ($('fsPlus')) $('fsPlus').addEventListener('click', function () { applyCodeFont(state.codeFS + 1); });
+    if ($('fsMinus')) $('fsMinus').addEventListener('click', function () { applyCodeFont(state.codeFS - 1); });
+    if ($('fsLabel')) $('fsLabel').addEventListener('dblclick', function () { applyCodeFont(CODE_FS_DEFAULT); });
 
     gutterEl.addEventListener('click', function (e) {
       var rect = gutterEl.getBoundingClientRect();
@@ -2478,6 +2522,9 @@
       if (ctrl && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); doAction('new'); return; }
       if (e.key === 'F11') { e.preventDefault(); doAction('fullscreen'); return; }
       if (ctrl && e.key === '/') { e.preventDefault(); toggleComment(); return; }
+      if (ctrl && (e.key === '=' || e.key === '+')) { e.preventDefault(); applyCodeFont(state.codeFS + 1); return; }
+      if (ctrl && (e.key === '-' || e.key === '_')) { e.preventDefault(); applyCodeFont(state.codeFS - 1); return; }
+      if (ctrl && e.key === '0') { e.preventDefault(); applyCodeFont(CODE_FS_DEFAULT); return; }
       if (e.key === 'Escape') { closeMenus(); closeApiModal(); }
     });
 
@@ -2804,7 +2851,7 @@
     for (var i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
     codeEl.focus();
     codeEl.setSelectionRange(pos, pos);
-    var lh = 18;
+    var lh = codeLH();
     codeEl.scrollTop = Math.max(0, (line - 4) * lh);
     syncScroll();
     updatePos();

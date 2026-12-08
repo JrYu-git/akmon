@@ -6,6 +6,13 @@
 
 * { box-sizing: border-box; }
 
+/* 编辑器字号：改这两个变量就能整体缩放代码区（行号/波浪线/参考线都跟着走） */
+:root {
+  --code-fs: 13px;
+  --code-lh: 18px;
+  --gutter-w: 46px;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -258,14 +265,14 @@ html, body {
   overflow: hidden;
 }
 .gutter {
-  flex: 0 0 46px;
-  width: 46px;
+  flex: 0 0 var(--gutter-w);
+  width: var(--gutter-w);
   background: #f7f7f7;
   border-right: 1px solid #e4e4e4;
   overflow: hidden;
   font-family: Consolas, Menlo, monospace;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--code-fs);
+  line-height: var(--code-lh);
   color: #999;
   text-align: right;
   padding: 6px 6px 0 0;
@@ -286,8 +293,8 @@ html, body {
   margin: 0;
   padding: 6px 10px;
   font-family: Consolas, Menlo, "Courier New", monospace;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--code-fs);
+  line-height: var(--code-lh);
   tab-size: 4;
   white-space: pre;
   overflow: auto;
@@ -1039,7 +1046,7 @@ html, body {
 #dbgLine {
   position: absolute;
   left: 0; right: 0;
-  height: 18px;
+  height: var(--code-lh);
   background: #ffe9a8;
   opacity: .45;
   pointer-events: none;
@@ -1379,3 +1386,14 @@ html, body {
 }
 .ctx-item:hover { background: #cde8fb; }
 .ctx-sep { height: 1px; background: #e0e0e0; margin: 3px 2px; }
+
+
+/* 状态栏：字号缩放 */
+.zoomctl { display: inline-flex; align-items: center; gap: 3px; user-select: none; }
+.zoomctl .zbtn {
+  width: 14px; height: 14px; line-height: 13px; text-align: center;
+  border: 1px solid #c6d2de; border-radius: 2px; background: #fbfdff;
+  font-size: 11px; color: #35526b; cursor: default;
+}
+.zoomctl .zbtn:hover { background: #e6f1fb; border-color: #9fcdea; }
+.zoomctl b { font-weight: 600; min-width: 18px; text-align: center; font-size: 11px; }
