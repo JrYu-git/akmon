@@ -1168,7 +1168,12 @@
     try {
       if (act === 'cut') { codeEl.focus(); document.execCommand('cut'); }
       else if (act === 'copy') { codeEl.focus(); document.execCommand('copy'); }
-      else if (act === 'paste') { codeEl.focus(); document.execCommand('paste'); }
+      else if (act === 'paste') {
+        codeEl.focus();
+        var ok = false;
+        try { ok = document.execCommand('paste'); } catch (err) { ok = false; }
+        if (!ok) toast('浏览器不让脚本粘贴，用 Ctrl+V（Mac 是 ⌘V）吧');
+      }
       else if (act === 'comment') { toggleComment(); }
       else if (act === 'selectall') { codeEl.focus(); codeEl.select(); }
       else if (act === 'gotoline') {
@@ -2389,6 +2394,7 @@
     $('chatText').addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
+        e.stopPropagation();          /* 别让 Ctrl+Enter 顺带把程序也跑了 */
         askTeacher('chat', $('chatText').value);
       }
     });
@@ -2782,7 +2788,7 @@
       var ctrl = e.ctrlKey;
       var meta = e.metaKey;
       // Mac 上 F5 要按 Fn，所以也给一套不用功能键的：⌘+Enter 运行，⌘+Shift+Enter 只生成
-      if ((ctrl && e.key === 'F5') || (meta && e.key === 'Enter' && !e.shiftKey)) {
+      if ((ctrl && e.key === 'F5') || ((ctrl || meta) && e.key === 'Enter' && !e.shiftKey)) {
         e.preventDefault(); run(); return;
       }
       if ((ctrl && e.shiftKey && (e.key === 'B' || e.key === 'b')) ||
