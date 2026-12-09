@@ -214,6 +214,7 @@
     this.typedefs = { FILE: { base: 'void', tag: null } };  // 头文件里的 FILE 当类型用
     this.enums = {};     // 枚举常量名 -> 值
     this.anonCount = 0;
+    this.funcDefs = {};  // 已经定义过主体的函数名（查 C2084）
   }
 
   Parser.prototype.peek = function (k) { return this.t[this.p + (k || 0)]; };
@@ -366,6 +367,13 @@
     while (this.t[this.p].type !== 'eof') {
       decls.push(this.parseTopLevel());
     }
+    if (!this.funcDefs.main) {
+      throw {
+        cError: '无法解析的外部符号 _main，该符号在函数 ___tmainCRTStartup 中被引用（LNK2019）',
+        line: 1, phase: '链接', code: 'LNK2019',
+        hint: '没有 main 函数，程序不知道从哪儿开始跑。检查是不是拼成了 mian，或者根本没写 main。'
+      };
+    }
     return { k: 'program', decls: decls };
   };
 
@@ -417,6 +425,11 @@
         return { k: 'proto', name: name, type: type, params: params, line: line };
       }
       if (!this.at('{')) this.error('函数 ' + name + ' 后面应该是 {');
+      if (this.funcDefs[name]) {
+        this.error('函数“' + name + '”已有主体', 'C2084',
+          '同一个函数写了两遍实现。要么删掉一个，要么改名——注意 C 里声明可以重复，但实现只能有一份。');
+      }
+      this.funcDefs[name] = true;
       var body = this.parseBlock();
       return { k: 'func', name: name, type: type, params: params, body: body, line: line };
     }
@@ -573,6 +586,11 @@
 
     if (tok.type === 'kw') {
       switch (tok.value) {
+        case 'else': {
+          this.error('非法的 else', 'C2181',
+            '这个 else 前面没有配对的 if。多半是上面的 if 后面多写了一个分号，把 if 和 else 拆开了。');
+          break;
+        }
         case 'if': {
           this.p++;
           this.expect('(');
@@ -705,6 +723,11 @@
     var ops = ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='];
     var tok = this.peek();
     if (tok.type === 'op' && ops.indexOf(tok.value) >= 0) {
+      var LV = ['id', 'index', 'un', 'member', 'paren'];
+      if (tok.value === '=' && LV.indexOf(left.k) < 0) {
+        this.error('“=” : 左操作数必须为左值', 'C2106',
+          '等号左边必须是能“装东西”的变量、数组元素或 *p，不能是数字、表达式或者函数名。');
+      }
       this.p++;
       var right = this.parseAssign();     // 右结合
       return { k: 'assign', op: tok.value, l: left, r: right, line: tok.line };
@@ -1881,7 +1904,9 @@
 
     var vals = node.args.map(function (a) { return this.evalExpr(a, env); }, this);
     if (vals.length !== fn.params.length) {
-      throw CErr('函数 ' + name + ' 要 ' + fn.params.length + ' 个参数，你给了 ' + vals.length + ' 个', line);
+      throw CErr('“' + name + '”: 函数不接受 ' + vals.length + ' 个参数',
+        line, 'C2660',
+        '这个函数定义了 ' + fn.params.length + ' 个参数。数一下括号里的逗号——每多一个逗号就多一个参数。');
     }
 
     var frame = { vars: Object.create(null), parent: this.globals, __fn: name };

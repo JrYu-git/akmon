@@ -120,7 +120,9 @@ c-course/
 
 ## 版本
 
-当前 **v1.2.0**。每个版本都有 tag 和 Release，完整的改动记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前 **v1.2.2**。每个版本都有 tag 和 Release，完整的改动记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+VC2010 的报错能复现多少条，看 [报错对照表.md](报错对照表.md)。
 
 ## 已知限制
 

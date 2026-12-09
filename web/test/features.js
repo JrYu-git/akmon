@@ -100,7 +100,7 @@ err('除数为 0', H + `int main(void){int a=1,b=0;printf("%d",a/b);return 0;}`,
 err('scanf 漏 &', H + `int main(void){int n;scanf("%d",n);return 0;}`, '必须是地址');
 err('数组越界写', H + `int main(void){int a[3];int i=5;a[i]=1;return 0;}`, '数组越界写');
 err('未声明变量', H + `int main(void){x=1;return 0;}`, '没有声明过');
-err('没有 main', H + `int f(void){return 1;}`, '没有 main');
+err('没有 main 报 LNK2019', H + `int f(void){return 1;}`, '_main');
 err('空指针解引用', H + `int main(void){int *p=NULL;*p=1;return 0;}`, '空指针');
 err('死循环', H + `int main(void){int i=0;while(i<10){i=i+0;}return 0;}`, '死循环');
 /* ---- 结构体（第 9 章） ---- */
@@ -227,6 +227,8 @@ err('调用未定义函数', H + `int main(void){foo();return 0;}`, '没定义�
 
 /* ---- 报错编号要和 VC2010 对得上（对不上就搜不到、问不清） ---- */
 
+const H0 = '#include <stdio.h>\n';
+
 function errCode(name, src, want) {
   const r = MiniC.parseOnly(src);
   if (!r.error) { fail++; console.log('FAIL  ' + name + '  应该报错，但它通过了'); return; }
@@ -240,6 +242,10 @@ function errCode(name, src, want) {
   console.log('ok    ' + name + ' → ' + want);
 }
 
+errCode('函数重定义报 C2084', H0 + 'int f(void){return 1;} int f(void){return 2;} int main(void){return 0;}', 'C2084');
+errCode('给常量赋值报 C2106', H0 + 'int main(void){ 1 = 2; return 0; }', 'C2106');
+errCode('else 没有 if 报 C2181', H0 + 'int main(void){ else return 0; }', 'C2181');
+errCode('没有 main 报 LNK2019', H0 + 'int f(void){return 1;}', 'LNK2019');
 errCode('少分号报 C2143', 'int main(void){ int a = 1 return 0; }', 'C2143');
 errCode('中文分号报 C2018', 'int main(void){ int a = 1； return 0; }', 'C2018');
 errCode('字符串没闭合报 C2001', 'int main(void){ printf("abc); }', 'C2001');
