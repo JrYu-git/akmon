@@ -158,6 +158,11 @@
       </div>
 
       <div class="chat" id="chatPane" style="display:none">
+        <div class="chat-sess">
+          <select id="chatSessSel" class="chat-sess-sel" title="切换会话"></select>
+          <button class="mini" id="chatNew" title="新建一个空会话">＋</button>
+          <button class="mini" id="chatDel" title="删掉当前会话">删除</button>
+        </div>
         <div class="chat-memo" id="chatMemo" style="display:none"></div>
         <div class="chat-log" id="chatLog"></div>
         <div class="chat-bar">
@@ -282,6 +287,13 @@
   （例如 glm-4v、qwen-vl-max、gpt-4o 这类），普通模型会报错，那时把图去掉再问。
 
 「问老师」怎么用：
+顶上是会话列表，可以开多个对话互不干扰。
+跟老师说「这个知识点我没掌握」→ 它会写进**学习计划**，跨会话保留，显示在会话顶端；
+说「掌握了」或点条目上的 ✕ 就移掉。想清空就点「清空」。
+回答太长被截断时，末尾会出现「继续说」，点一下接着讲。
+问平台本身的问题（题库在哪、为什么跑不了）它也答得上来——界面里的说明和课程原文会一起发给它。
+
+「问老师」怎么用（细节）：
   1. 右边切到「问老师」，点 ⚙ 选服务商（DeepSeek / 智谱 / Moonshot / 本地 Ollama…）
   2. 填 API 密钥，点「测试连接」，连上后「保存」
   3. 直接问，或者点「解释这段代码」「这个报错什么意思」

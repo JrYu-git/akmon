@@ -668,6 +668,68 @@ check('例题都带思路和逐句讲解', () => {
   if (miss) throw new Error(miss + ' 个例题缺思路或讲解');
 });
 
+/* ---------------- 分会话 ---------------- */
+
+check('能新建会话，会话之间互不串', () => {
+  const A = globalThis.AppPure;
+  const first = A.currentSession();
+  first.messages.push({ role: 'user', content: '第一个会话的问题' });
+  first.title = '第一个会话的问题';
+  const before = first.messages.length;
+
+  A.newSession();
+  if (A.chatSessions().length < 2) throw new Error('没建出新会话');
+  if (A.currentSession().messages.length !== 0) throw new Error('新会话不是空的');
+
+  A.switchSession(first.id);
+  if (A.currentSession().messages.length !== before) {
+    throw new Error('切回去消息数变了：' + before + ' -> ' + A.currentSession().messages.length);
+  }
+  if (!A.currentSession().messages.some(m => String(m.content).includes('第一个会话'))) {
+    throw new Error('切回去看不到原来的消息');
+  }
+  const last = A.currentSession().messages[A.currentSession().messages.length - 1];
+  if (!String(last.content).includes('第一个会话')) throw new Error('消息内容不对：' + last.content);
+});
+
+check('能删掉会话，删到最后一个会自动补一个', () => {
+  const A = globalThis.AppPure;
+  const ids = A.chatSessions().map(x => x.id);
+  A.deleteSession(ids[0]);
+  if (A.chatSessions().some(x => x.id === ids[0])) throw new Error('没删掉');
+  /* 删到只剩一个，再删这一个：应该自动补一个空的，不能变没有 */
+  let guard = 0;
+  while (A.chatSessions().length > 1 && guard++ < 50) A.deleteSession(A.chatSessions()[0].id);
+  A.deleteSession(A.chatSessions()[0].id);
+  if (A.chatSessions().length !== 1) throw new Error('删空后应该自动建一个，实际 ' + A.chatSessions().length);
+  if (A.currentSession().messages.length) throw new Error('自动补的那个应该是空的');
+});
+
+/* ---------------- 平台接地 ---------------- */
+
+check('平台手册覆盖六个标签和课程目录', () => {
+  const doc = globalThis.AppPure.platformDoc();
+  ['课程', '练习', '自测', '问老师', '题库', '沙盒'].forEach(t => {
+    if (!doc.includes(t)) throw new Error('手册里没有「' + t + '」');
+  });
+  if (!doc.includes('第 1 课')) throw new Error('手册里没有课程目录');
+  if (!doc.includes('快捷键')) throw new Error('手册里没有快捷键');
+  if (doc.length > 6000) throw new Error('手册太长，会挤掉回答空间：' + doc.length);
+});
+
+check('问平台类问题会被识别，代码问题不会', () => {
+  const A = globalThis.AppPure;
+  if (!A.isPlatformQ('这个平台怎么用？')) throw new Error('平台问题没识别');
+  if (!A.isPlatformQ('题库里有没有练指针的题')) throw new Error('题库问题没识别');
+  if (A.isPlatformQ('为什么 for 循环少跑一次')) throw new Error('纯代码问题被误判成平台问题');
+});
+
+check('能用问题从课程里捞到相关小节', () => {
+  const hits = globalThis.AppPure.retrieveFor('数组下标越界为什么编译器不拦', 3);
+  if (!hits.length) throw new Error('什么都没捞到');
+  if (!hits.join('').includes('下标')) throw new Error('捞到的不相关：' + hits.join(''));
+});
+
 /* ---------------- 老师的学生画像 ---------------- */
 
 check('答错/报错会被记进画像，并显示在聊天面板', () => {
@@ -678,20 +740,42 @@ check('答错/报错会被记进画像，并显示在聊天面板', () => {
   const memo = els['chatMemo'];
   if (memo.style.display === 'none') throw new Error('记忆条没显示');
   if (!memo.innerHTML.includes('数组下标')) throw new Error('没记住数组下标：' + memo.innerHTML);
-  if (!memo.innerHTML.includes('2 次')) throw new Error('次数不对：' + memo.innerHTML);
+  /* 计数器只作为"候选"，不再直接进 prompt，所以界面上也不再报次数 */
+  if (memo.innerHTML.includes('错 ')) throw new Error('计数不该再展示：' + memo.innerHTML);
 
   const sum = globalThis.AppPure.profileSummary();
   if (!/数组下标（错 2 次）/.test(sum)) throw new Error('摘要不对：' + sum);
 });
 
-check('画像会进到发给老师的上下文里', () => {
-  const block = globalThis.ChatAPI.buildContextBlock({ profile: '数组下标（错 2 次）' });
-  if (!block.includes('薄弱点')) throw new Error('上下文里没有薄弱点段');
-  if (!block.includes('数组下标')) throw new Error('上下文没带上具体薄弱点');
+check('学习计划能加、能显示在会话顶端、能移除', () => {
+  globalThis.AppPure.addPlanItem('数组下标从 0 开始，我总从 1 数');
+  const memo = els['chatMemo'];
+  if (memo.style.display === 'none') throw new Error('计划条没显示');
+  if (!memo.innerHTML.includes('数组下标从 0 开始')) throw new Error('计划没显示：' + memo.innerHTML);
+  if (!memo.innerHTML.includes('data-planx')) throw new Error('没有移除按钮');
+
+  const id = globalThis.AppPure.planList()[0].id;
+  globalThis.AppPure.removePlanItem(id);
+  if (globalThis.AppPure.planList().length !== 0) throw new Error('移除没生效');
 });
 
-check('能清空记忆', () => {
-  const click = (els['teachBody']._listeners['click'] || [])[0];
+check('老师说「掌握了」能把计划条目删掉', () => {
+  globalThis.AppPure.addPlanItem('指针的 & 和 * 分不清');
+  const n = globalThis.AppPure.removePlanByText('指针的 & 和 *');
+  if (n !== 1) throw new Error('没匹配到条目：' + n);
+  if (globalThis.AppPure.planList().length) throw new Error('没删干净');
+});
+
+check('学习计划会进到发给老师的上下文里，并带「只说一次」的约束', () => {
+  const block = globalThis.ChatAPI.buildContextBlock({ plan: '- 数组下标从 0 开始' });
+  if (!block.includes('学习计划')) throw new Error('上下文里没有计划段');
+  if (!block.includes('数组下标')) throw new Error('上下文没带上具体条目');
+  if (!block.includes('只')) throw new Error('没写「只说一次」的约束');
+});
+
+check('能清空记忆（按钮在 #chatMemo 上，走它自己的监听）', () => {
+  const click = (els['chatMemo']._listeners['click'] || [])[0];
+  if (!click) throw new Error('chatMemo 没绑点击事件——这正是之前清不掉的原因');
   click({ target: { closest: (q) => (q === '[data-clearmemo]' ? {} : null) } });
   if (globalThis.AppPure.profileSummary()) throw new Error('没清空：' + globalThis.AppPure.profileSummary());
   if (els['chatMemo'].style.display !== 'none') throw new Error('记忆条该隐藏');

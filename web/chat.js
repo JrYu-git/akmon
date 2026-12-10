@@ -63,6 +63,9 @@
     }
   };
 
+  var MAX_HISTORY = 12;          /* 最多带几轮历史 */
+  var MAX_HISTORY_CHARS = 12000; /* 历史总字数上限，超了从最早的丢 */
+
   var SYSTEM_PROMPT = [
     '你是一位极其耐心的 C 语言老师。学生是零基础的初学者（大一大二），',
     '教材是谭浩强《C 程序设计（第六版）》，编译器按 Microsoft Visual C++ 2010 Express（只支持 C89）。',
@@ -95,7 +98,15 @@
     '2. 一段讲完，可以反问他一个问题检查懂没懂，写成 [问]你的问题[问]。',
     '   一次只问一个，问题要具体、要小（比如"那如果 i 从 0 开始，循环几次？"），',
     '   别问"懂了吗"这种没法答的。他答完之后你接着讲。',
-    '3. 这两个标记不用每轮都用。真要他看某几行、真要确认他懂了，再用。'
+    '3. 这两个标记不用每轮都用。真要他看某几行、真要确认他懂了，再用。',
+    '',
+    '【学习计划：他只记你写进去的，别自己乱加】',
+    '下面可能会附上【他的学习计划】，那是他自己承认没掌握的点，跨会话保留。',
+    '- 只在当前问题**直接相关**时提一次；不要每轮复述，不要把整个清单念一遍。',
+    '- 他说「这个我没掌握 / 帮我加到学习计划」时，在回答最后单独一行写：[计划 一句话描述]',
+    '  （只写一句，写清是哪个知识点，比如 [计划 数组下标从 0 开始，我总从 1 数]）',
+    '- 他明确说「这个我掌握了 / 会了」时，写一行：[掌握 关键词]，界面上会把对应条目删掉。',
+    '- 这两个标记不会显示给他看，界面会自己处理；不要解释标记本身。'
   ].join('\n');
 
   /* ---------- 拼上下文 ---------- */
@@ -126,6 +137,15 @@
     if (ctx.lastOutput) {
       parts.push('【最近一次运行的输出】\n```\n' + clip(ctx.lastOutput, 1200) + '\n```');
     }
+    if (ctx.plan) {
+      parts.push('【他的学习计划（他自己标出来的薄弱点，跨会话保留）】\n' + clip(ctx.plan, 800) +
+        '\n只在当前问题直接相关时提一次，不要每轮都提，也不要把整张清单复述一遍。');
+    }
+    if (ctx.platform) {
+      parts.push('【平台资料（这个网页应用本身的说明和课程原文）】\n' + clip(ctx.platform, 3200) +
+        '\n\n回答平台相关的问题时，只能依据上面这些资料。资料里没有的，就直说"平台里没有这个"，' +
+        '不要编造按钮、菜单或功能。回答时指明是哪个标签、第几课。');
+    }
     if (ctx.profile) {
       parts.push('【这个学生的薄弱点（他自己做题错的记录）】\n' + clip(ctx.profile, 600) +
         '\n讲的时候优先拿这些点举例，别一上来就讲他没错的。');
@@ -146,7 +166,14 @@
    */
   function buildMessages(ctx, question, history, mode, images) {
     var msgs = [{ role: 'system', content: SYSTEM_PROMPT }];
-    var hist = (history || []).slice(-10);
+    /* 只带最近的对话：太长会把这次回答的空间挤掉，也是"说一半被截断"的帮凶之一 */
+    var hist = (history || []).slice(-MAX_HISTORY);
+    var budget = MAX_HISTORY_CHARS;
+    for (var b = hist.length - 1; b >= 0; b--) {
+      var len = String(hist[b].content || '').length;
+      if (budget - len < 0 && b < hist.length - 2) { hist = hist.slice(b + 1); break; }
+      budget -= len;
+    }
     for (var i = 0; i < hist.length; i++) {
       if (hist[i] && hist[i].role && hist[i].content) {
         msgs.push({ role: hist[i].role, content: hist[i].content });
@@ -280,7 +307,8 @@
       if (!ch) return { text: '', done: false, err: j.error };
       var d = ch.delta ? ch.delta.content : (ch.message ? ch.message.content : '');
       var fin = ch.finish_reason;
-      return { text: d || '', done: fin === 'stop' };
+      var trunc = fin === 'length';
+      return { text: d || '', done: fin === 'stop' || trunc, truncated: trunc };
     } catch (e) {
       return { text: '', done: false };
     }
@@ -302,7 +330,7 @@
       messages: messages,
       stream: !!stream,
       temperature: typeof cfg.temperature === 'number' ? cfg.temperature : 0.3,
-      max_tokens: cfg.maxTokens || 900
+      max_tokens: cfg.maxTokens || 2048
     };
   }
 
@@ -321,11 +349,12 @@
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var full = '';
     var finished = false;
+    var truncated = false;
 
     function fin() {
       if (finished) return;
       finished = true;
-      if (handlers.onDone) handlers.onDone(full);
+      if (handlers.onDone) handlers.onDone(full, { truncated: truncated });
     }
     function bail(e) {
       if (finished) return;
@@ -362,6 +391,7 @@
           try {
             var j = JSON.parse(t);
             txt = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+            if (j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') truncated = true;
           } catch (e) {
             throw new ApiError('parse', '接口返回的东西看不懂，可能地址填错（填成了网页地址而不是 API 地址）。', clip(t, 300));
           }
@@ -392,6 +422,7 @@
               full += ev.text;
               if (handlers.onDelta) handlers.onDelta(ev.text);
             }
+            if (ev.truncated) truncated = true;
             if (ev.done) { fin(); return; }
           }
           return pump();
@@ -444,6 +475,7 @@
   root.ChatAPI = {
     PRESETS: PRESETS,
     SYSTEM_PROMPT: SYSTEM_PROMPT,
+    MAX_HISTORY: MAX_HISTORY,
     buildContextBlock: buildContextBlock,
     buildMessages: buildMessages,
     OPENERS: OPENERS,

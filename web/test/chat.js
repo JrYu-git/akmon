@@ -43,7 +43,8 @@ ok('图片用 image_url 格式', lastMsg.content[1].type === 'image_url' &&
   lastMsg.content[1].image_url.url.indexOf('data:image/jpeg') === 0);
 ok('文字部分仍在最前面', lastMsg.content[0].type === 'text' && lastMsg.content[0].text.indexOf('报错') >= 0);
 
-ok('历史只保留最近 10 条', Chat.buildMessages({}, 'q', new Array(30).fill({ role: 'user', content: 'a' }), 'chat').length === 12);
+ok('历史只保留最近 ' + Chat.MAX_HISTORY + ' 条',
+  Chat.buildMessages({}, 'q', new Array(30).fill({ role: 'user', content: 'a' }), 'chat').length === 1 + Chat.MAX_HISTORY + 1);
 
 /* SSE 解析 */
 const a = Chat.parseSSEBuffer('data: {"x":1}\n\ndata: {"x":2}\ndata: 半');
@@ -53,6 +54,19 @@ ok('[DONE] 能识别', Chat.parseSSEEvent('[DONE]').done === true);
 ok('delta 内容能取出', Chat.parseSSEEvent('{"choices":[{"delta":{"content":"你"}}]}').text === '你');
 ok('坏 JSON 不会炸', Chat.parseSSEEvent('{坏').text === '');
 ok('finish_reason=stop 视为结束', Chat.parseSSEEvent('{"choices":[{"delta":{},"finish_reason":"stop"}]}').done === true);
+ok('finish_reason=length 也结束，但标成截断', (() => {
+  const e = Chat.parseSSEEvent('{"choices":[{"delta":{},"finish_reason":"length"}]}');
+  return e.done === true && e.truncated === true;
+})());
+ok('正常结束不带截断标记', Chat.parseSSEEvent('{"choices":[{"delta":{},"finish_reason":"stop"}]}').truncated === false);
+ok('max_tokens 默认给到 2048', Chat.buildPayload({ model: 'm' }, [], true).max_tokens === 2048);
+ok('历史最多带 12 条', (() => {
+  const hist = [];
+  for (let i = 0; i < 30; i++) hist.push({ role: i % 2 ? 'assistant' : 'user', content: 'x' + i });
+  const m = Chat.buildMessages({}, '问题', hist, 'chat');
+  // system + 最多 12 条历史 + 当前问题
+  return m.length <= 1 + Chat.MAX_HISTORY + 1;
+})());
 
 /* 错误翻译 */
 ok('401 → 密钥问题', Chat.explainHttpError(401, '').kind === 'auth');

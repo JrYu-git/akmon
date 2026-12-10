@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.2.2';
+  var APP_VERSION = '1.3.0';
 
   /* ==================== 纯函数 ==================== */
 
@@ -728,6 +728,11 @@
     stripMarkers: stripMarkers,
     deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
     recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
+    addPlanItem: addPlanItem, removePlanItem: removePlanItem, removePlanByText: removePlanByText,
+    planPromptText: planPromptText, planList: planList,
+    newSession: newSession, switchSession: switchSession, deleteSession: deleteSession,
+    chatSessions: chatSessions, currentSession: currentSession,
+    platformDoc: platformDoc, isPlatformQ: isPlatformQ, retrieveFor: retrieveFor,
     fmtReply: fmtReply, stepIndex: stepIndex, nextBreakpoint: nextBreakpoint
   };
 
@@ -752,6 +757,9 @@
     files: {},
     activeFile: '',
     profile: { weak: {} },
+    plan: [],
+    chatSessions: [],
+    chatCurrent: '',
     apiCfg: null,
     lastError: '',
     lastOutput: '',
@@ -786,6 +794,9 @@
       }
       state.quizView = s.quizView || 'daily';
       state.codeFS = s.codeFS || 13;
+      state.plan = Array.isArray(s.plan) ? s.plan : [];
+      state.chatSessions = Array.isArray(s.chatSessions) ? s.chatSessions : [];
+      state.chatCurrent = s.chatCurrent || '';
       state.snippets = s.snippets || [];
       if (s.bank) {
         state.bank.done = s.bank.done || {};
@@ -805,6 +816,9 @@
         vdisk: state.vdisk,
         daily: state.daily,
         quizView: state.quizView,
+        plan: state.plan,
+        chatSessions: state.chatSessions,
+        chatCurrent: state.chatCurrent,
         codeFS: state.codeFS,
         snippets: state.snippets,
         bank: { done: state.bank.done, open: state.bank.open, hideDone: state.bank.hideDone },
@@ -2607,7 +2621,18 @@
     chatInited = true;
 
     var log = $('chatLog');
-    log.innerHTML = chatEmptyHTML();
+    currentSession();
+    chat.history = currentSession().messages;
+    renderChatSess();
+    renderChatLog();
+
+    if ($('chatSessSel')) $('chatSessSel').addEventListener('change', function () { switchSession(this.value); });
+    if ($('chatNew')) $('chatNew').addEventListener('click', function () { newSession(); toast('开了一个新会话'); });
+    if ($('chatDel')) $('chatDel').addEventListener('click', function () {
+      if (chatSessions().length <= 1) { deleteSession(state.chatCurrent); renderChatLog(); toast('已清空这个会话'); return; }
+      deleteSession(state.chatCurrent);
+      toast('删掉了这个会话');
+    });
 
     log.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-ask]') : null;
@@ -2629,7 +2654,10 @@
       if (chat.handle) chat.handle.abort();
     });
     $('chatClear').addEventListener('click', function () {
-      chat.history = [];
+      var cur = currentSession();
+      cur.messages = [];
+      cur.title = '新对话';
+      chat.history = cur.messages;
       log.innerHTML = chatEmptyHTML();
       toast('对话已清空（老师不会记得之前说的了）');
     });
@@ -2685,6 +2713,69 @@
     renderChatMemo();
   }
 
+  /* ---------- 学习计划（跨会话留存，只有它进 prompt） ---------- */
+
+  function planList() { return Array.isArray(state.plan) ? state.plan : []; }
+
+  function addPlanItem(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t) return null;
+    t = t.slice(0, 80);
+    var list = planList();
+    for (var i = 0; i < list.length; i++) if (list[i].text === t) return null;
+    var item = { id: 'p' + Date.now() + Math.floor(Math.random() * 1000), text: t, addedAt: Date.now() };
+    var les = currentLesson();
+    if (les) item.lessonId = les.id;
+    state.plan = list.concat([item]);
+    saveState();
+    renderChatMemo();
+    return item;
+  }
+
+  function removePlanItem(id) {
+    var before = planList().length;
+    state.plan = planList().filter(function (x) { return x.id !== id; });
+    if (state.plan.length !== before) { saveState(); renderChatMemo(); return true; }
+    return false;
+  }
+
+  function removePlanByText(q) {
+    var t = String(q || '').replace(/[\s，。！？、]/g, '');
+    if (!t) return 0;
+    var hit = [];
+    state.plan = planList().filter(function (x) {
+      var key = String(x.text).replace(/[\s，。！？、]/g, '');
+      var match = key.indexOf(t) >= 0 || t.indexOf(key) >= 0 ||
+        (t.length >= 2 && key.slice(0, 2) === t.slice(0, 2));
+      if (match) hit.push(x);
+      return !match;
+    });
+    if (hit.length) { saveState(); renderChatMemo(); }
+    return hit.length;
+  }
+
+  function planPromptText() {
+    var list = planList();
+    if (!list.length) return '';
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      out.push('- ' + list[i].text + (list[i].lessonId ? '（学到时在第 ' + list[i].lessonId + ' 课）' : ''));
+    }
+    return out.join('\n');
+  }
+
+  /* 自动计数器：只作为"可以加进计划"的候选，不进 prompt */
+  function candidateText() {
+    var w = (state.profile && state.profile.weak) || {};
+    var arr = [];
+    for (var k in w) if (w[k] > 0) arr.push([k, w[k]]);
+    if (!arr.length) return '';
+    arr.sort(function (a, b) { return b[1] - a[1]; });
+    var top = [];
+    for (var i = 0; i < arr.length && i < 3; i++) top.push(arr[i][0]);
+    return top.join('、');
+  }
+
   function profileSummary() {
     var w = (state.profile && state.profile.weak) || {};
     var arr = [];
@@ -2701,11 +2792,23 @@
   function renderChatMemo() {
     var el = $('chatMemo');
     if (!el) return;
-    var s = profileSummary();
-    if (!s) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    var list = planList();
+    if (!list.length) {
+      var cand = candidateText();
+      if (!cand) { el.style.display = 'none'; el.innerHTML = ''; return; }
+      el.style.display = '';
+      el.innerHTML = '<span class="memo-t">常错的类型：</span><span class="memo-cand">' + esc(cand) +
+        '</span><span class="memo-hint">想盯住哪个，就跟老师说「帮我加到学习计划」</span>';
+      return;
+    }
     el.style.display = '';
-    el.innerHTML = '<span class="memo-t">我记得你常错：</span><span>' + esc(s) + '</span>' +
-      '<span class="memo-clear" data-clearmemo="1">清空记忆</span>';
+    var h = '<div class="plan-hd"><span class="memo-t">学习计划 · ' + list.length + ' 条</span>' +
+      '<span class="memo-clear" data-clearmemo="1">清空</span></div>';
+    for (var i = 0; i < list.length; i++) {
+      h += '<div class="plan-item"><span class="plan-x" data-planx="' + esc(list[i].id) + '" title="已掌握，移除">✕</span>' +
+        esc(list[i].text) + '</div>';
+    }
+    el.innerHTML = h;
   }
 
   function weakLabelForError(text) {
@@ -2780,6 +2883,8 @@
   function stripMarkers(text) {
     return String(text || '')
       .replace(/\[高亮[^\]]*\]/g, '')
+      .replace(/\[计划[^\]]*\]/g, '')
+      .replace(/\[掌握[^\]]*\]/g, '')
       .replace(/\[问\][\s\S]*?\[问\]/g, '')
       .replace(/\[问\]/g, '')
       .trim();
@@ -2817,16 +2922,17 @@
     if (chat.busy) { toast('老师还在回答，等一下下'); return; }
 
     var lesson = currentLesson();
+    var q = String(text || '').trim();
+
     var ctx = {
       lessonId: lesson.id,
       lessonTitle: $('ctxLesson').checked ? lesson.title : '',
       code: $('ctxCode').checked ? codeEl.value : '',
       lastError: $('ctxErr').checked ? state.lastError : '',
       lastOutput: $('ctxErr').checked ? state.lastOutput : '',
-      profile: profileSummary()
+      plan: planPromptText(),
+      platform: platformContext(q)
     };
-
-    var q = String(text || '').trim();
     var LABEL = {
       explain: '解释一下这段代码',
       error: '这个报错是什么意思，我该怎么改',
@@ -2853,6 +2959,7 @@
       role: 'user',
       content: (q || ('（' + shown + '）')) + (imgs.length ? '（附了 ' + imgs.length + ' 张截图）' : '')
     });
+    touchSession();
     chat.images = [];
     renderChatImages();
 
@@ -2882,14 +2989,19 @@
     chat.handle = ChatAPI.sendStream(cfg, msgs, {
       onDelta: function (t) {
         acc += t;
-        bd.innerHTML = inlineFmt(acc);
+        bd.innerHTML = inlineFmt(String(acc).replace(/\[(计划|掌握)[^\]]*\]/g, ''));
         log.scrollTop = log.scrollHeight;
       },
-      onDone: function (full) {
+      onDone: function (full, meta) {
         acc = full || acc;
+        var pm = applyPlanMarkers(acc);
+        if (pm.added) toast('已加入学习计划，下次换会话也记得');
+        if (pm.removed) toast('已从学习计划移除 ' + pm.removed + ' 条');
         bd.innerHTML = fmtReply(acc) ||
           '<span style="color:#999">（老师这次没说话，再问一次试试）</span>';
         chat.history.push({ role: 'assistant', content: acc });
+        touchSession();
+        if (meta && meta.truncated) addContinueButton(bd);
         finish();
       },
       onError: function (e) {
@@ -2911,12 +3023,261 @@
           bd.innerHTML = fmtReply(partial) +
             '<div style="color:#999;font-size:11px;margin-top:4px">（你按了停止）</div>';
           chat.history.push({ role: 'assistant', content: partial });
+          touchSession();
         } else {
           bd.innerHTML = '<span style="color:#999">（已停止）</span>';
         }
         finish();
       }
     });
+  }
+
+  /* ---------- 平台接地：让老师看得见这个软件本身 ---------- */
+
+  var _platDoc = null;
+
+  function stripTags(x) {
+    return String(x || '').replace(/<[^>]+>/g, '');
+  }
+
+  function platformDoc() {
+    if (_platDoc) return _platDoc;
+    var L = [];
+    L.push('【平台说明：砺石 · AKMON —— 你现在就在这个网页里当老师】');
+    L.push('界面仿 Visual C++ 2010 Express：左边解决方案资源管理器，中间编辑器，右边教学面板。');
+    L.push('右边六个标签：');
+    L.push('- 课程：10 课讲解，顶部「看全课程知识地图」能看到整体结构');
+    L.push('- 练习：每课配套的上机题');
+    L.push('- 自测：默认「今日 5 题」（3 道选择 + 1 道代码题 + 1 道复习），另有 167 道分章自测，可筛错题本');
+    L.push('- 问老师：就是你现在回答的这个面板');
+    L.push('- 题库：洛谷 3329 道题的索引（只存题号、标题、难度、通过率，题面要去原站看）');
+    L.push('- 沙盒：8 个模板 + 自己存的代码片段，写在 sandbox.c 里，不会覆盖课程代码');
+    L.push('底部三个标签：输出（仿 VC2010 的编译信息）、调试（变量表、调用栈）、文件（虚拟磁盘里程序写出来的文件）');
+    L.push('快捷键：Ctrl+F5 运行；F5 调试；F10 单步；F11 进函数；Shift+F11 跳出；Ctrl+/ 注释；Ctrl+滚轮或 Ctrl+加减号 缩放编辑器字号；Ctrl+0 复位字号');
+    L.push('已知限制：只支持 C89（VC2010）；不支持嵌套结构体、union、函数指针、goto、带参宏；指针 4 字节、long 4 字节（32 位语义）；文件是浏览器里的虚拟磁盘，可导出 .txt；进度存在浏览器 localStorage，清浏览器数据会丢；「问老师」需要接口密钥，file:// 打开时可能因跨域连不上，要用本地代理');
+    L.push('');
+    L.push('课程目录：');
+    for (var i = 0; i < (root.LESSONS || []).length; i++) {
+      var le = root.LESSONS[i];
+      var titles = [];
+      for (var j = 0; j < (le.sections || []).length && j < 6; j++) titles.push(stripTags(le.sections[j].h));
+      L.push('第 ' + le.id + ' 课《' + le.title + '》：' + titles.join('；'));
+    }
+    _platDoc = L.join('\n');
+    return _platDoc;
+  }
+
+  var PLATFORM_RE = /平台|这个软件|这个网页|这个网站|这个工具|这个界面|按钮|标签|面板|怎么用|在哪|哪里|找不到|没反应|打不开|快捷键|自测|每日|题库|沙盒|练习|部署|安装|进度|存档|导出|字号|断点|调试|这一课讲了什么/;
+
+  function isPlatformQ(q) { return PLATFORM_RE.test(String(q || '')); }
+
+  function grams(s) {
+    var t = String(s || '').replace(/[\s\p{P}]/gu, '');
+    var out = [];
+    for (var i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2));
+    return out;
+  }
+
+  /* 从课程/自测里捞和问题最相关的几条 */
+  function retrieveFor(q, limit) {
+    var g = grams(q);
+    if (!g.length) return [];
+    var hits = [];
+    var seen = {};
+
+    function score(text) {
+      var t = stripTags(text);
+      var n = 0;
+      for (var i = 0; i < g.length; i++) if (t.indexOf(g[i]) >= 0) n++;
+      return n / g.length;
+    }
+
+    var L = root.LESSONS || [];
+    for (var i = 0; i < L.length; i++) {
+      for (var j = 0; j < (L[i].sections || []).length; j++) {
+        var sec = L[i].sections[j];
+        var sc = score(sec.h + ' ' + stripTags(sec.p));
+        if (sc >= 0.34) {
+          var key = L[i].id + ':' + j;
+          if (!seen[key]) {
+            seen[key] = 1;
+            hits.push({
+              s: sc, text: '第 ' + L[i].id + ' 课《' + L[i].title + '》· ' + stripTags(sec.h) +
+                '：' + stripTags(sec.p).slice(0, 320)
+            });
+          }
+        }
+      }
+    }
+    var Q = allQuiz();
+    for (var k = 0; k < Q.length; k++) {
+      var sc2 = score(Q[k].q);
+      if (sc2 >= 0.5) {
+        hits.push({ s: sc2, text: '自测题（第 ' + Q[k].ch + ' 章）：' + stripTags(Q[k].q) + ' 答案：' + Q[k].answer });
+      }
+    }
+    hits.sort(function (a, b) { return b.s - a.s; });
+    return hits.slice(0, limit || 3).map(function (x) { return '- ' + x.text; });
+  }
+
+  function platformContext(q) {
+    var out = [];
+    if (isPlatformQ(q)) out.push(platformDoc());
+    var hits = retrieveFor(q, 3);
+    if (hits.length) {
+      out.push('【平台里和这个问题相关的内容（你自己课程/自测里的原文）】\n' + hits.join('\n'));
+    }
+    if (/跑不了|运行不了|没反应|为什么.*(报错|失败)|打不开/.test(String(q || ''))) {
+      var code = codeEl.value || '';
+      out.push('【自动诊断】代码里' + (/int\s+main\s*\(/.test(code) ? '有' : '没有') + ' main 函数；' +
+        (/^#include\s*<stdio\.h>/m.test(code) ? '有' : '没有') + ' #include <stdio.h>；最近一次报错：' +
+        (state.lastError || '无'));
+    }
+    return out.join('\n\n');
+  }
+
+  /* ---------- 问老师：分会话 ---------- */
+
+  var MAX_SESSIONS = 30;
+  var MAX_MSGS = 60;
+
+  function chatSessions() {
+    if (!Array.isArray(state.chatSessions)) state.chatSessions = [];
+    return state.chatSessions;
+  }
+
+  function findSession(id) {
+    var list = chatSessions();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function newSession(silent) {
+    var s = { id: 'c' + Date.now().toString(36) + Math.floor(Math.random() * 99), title: '新对话', createdAt: Date.now(), messages: [] };
+    var list = chatSessions().concat([s]);
+    if (list.length > MAX_SESSIONS) list = list.slice(list.length - MAX_SESSIONS);
+    state.chatSessions = list;
+    state.chatCurrent = s.id;
+    chat.history = s.messages;
+    if (!silent) { saveState(); renderChatLog(); renderChatSess(); }
+    return s;
+  }
+
+  function currentSession() {
+    var s = findSession(state.chatCurrent);
+    if (s) return s;
+    return newSession(true);
+  }
+
+  function switchSession(id) {
+    var s = findSession(id);
+    if (!s) return;
+    state.chatCurrent = id;
+    chat.history = s.messages;
+    saveState();
+    renderChatLog();
+    renderChatSess();
+  }
+
+  function deleteSession(id) {
+    var list = chatSessions().filter(function (x) { return x.id !== id; });
+    state.chatSessions = list;
+    if (state.chatCurrent === id) {
+      state.chatCurrent = list.length ? list[list.length - 1].id : '';
+    }
+    currentSession();                     /* 没了就自动建一个 */
+    saveState();
+    renderChatLog();
+    renderChatSess();
+  }
+
+  function touchSession() {
+    var s = currentSession();
+    var msgs = s.messages;
+    if (s.title === '新对话' && msgs.length) {
+      var first = '';
+      for (var i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') { first = msgs[i].content; break; }
+      s.title = String(first || '新对话').replace(/\s+/g, ' ').slice(0, 18) || '新对话';
+    }
+    if (msgs.length > MAX_MSGS) s.messages = msgs.slice(msgs.length - MAX_MSGS);
+    chat.history = s.messages;
+    saveState();
+    renderChatSess();
+  }
+
+  function renderChatSess() {
+    var sel = $('chatSessSel');
+    if (!sel) return;
+    var list = chatSessions();
+    var h = '';
+    for (var i = 0; i < list.length; i++) {
+      h += '<option value="' + esc(list[i].id) + '"' + (list[i].id === state.chatCurrent ? ' selected' : '') + '>' +
+        esc(list[i].title) + '（' + list[i].messages.length + '）' + '</option>';
+    }
+    sel.innerHTML = h;
+  }
+
+  function renderChatLog() {
+    var log = $('chatLog');
+    if (!log) return;
+    var msgs = currentSession().messages;
+    if (!msgs.length) { log.innerHTML = chatEmptyHTML(); return; }
+    log.innerHTML = '';
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+      if (m.role === 'assistant') bubble('ai', fmtReply(stripMarkers(m.content)));
+      else bubble('me', inlineFmt(m.content));
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* 学习计划面板在 #chatMemo 里，和 teachBody 是兄弟节点，事件委托收不到，单独绑 */
+  function initChatMemo() {
+    var memo = $('chatMemo');
+    if (!memo) return;
+    memo.addEventListener('click', function (e) {
+      if (e.target.closest('[data-clearmemo]')) {
+        state.plan = [];
+        state.profile = { weak: {} };
+        saveState();
+        renderChatMemo();
+        toast('记忆清空了：学习计划和常错记录都清了');
+        return;
+      }
+      var px = e.target.closest('[data-planx]');
+      if (px) {
+        if (removePlanItem(px.getAttribute('data-planx'))) toast('已从学习计划移除');
+      }
+    });
+  }
+
+  /* 从老师的回答里读 [计划 …] / [掌握 …] */
+  function applyPlanMarkers(text) {
+    var s = String(text || '');
+    var added = 0, removed = 0, m;
+    var re1 = /\[计划\s*([^\]]+?)\]/g;
+    while ((m = re1.exec(s))) { if (addPlanItem(m[1])) added++; }
+    var re2 = /\[掌握\s*([^\]]+?)\]/g;
+    while ((m = re2.exec(s))) { removed += removePlanByText(m[1]); }
+    return { added: added, removed: removed };
+  }
+
+  /* 回答到达长度上限时，给一个「继续说」 */
+  function addContinueButton(bd) {
+    if (!bd || bd.querySelector('.cont-note')) return;
+    var note = document.createElement('div');
+    note.className = 'cont-note';
+    note.innerHTML = '<span class="cont-tip">这条回答到了长度上限，被截断了</span>';
+
+    var btn = document.createElement('span');
+    btn.className = 'askbtn';
+    btn.textContent = '继续说';
+    btn.addEventListener('click', function () {
+      note.remove();
+      askTeacher('chat', '接着说。不要重复前面已经说过的内容，从断掉的地方继续往下讲，结构照旧。');
+    });
+    note.appendChild(btn);
+    bd.appendChild(note);
   }
 
   /* ---------- 接口设置 ---------- */
@@ -3053,6 +3414,7 @@
     initFileModel();
     initTree();
     renderTree();
+    initChatMemo();
     renderChatMemo();
     applyCodeFontVars();
 
@@ -3217,10 +3579,16 @@
         return;
       }
       if (e.target.closest('[data-clearmemo]')) {
+        state.plan = [];
         state.profile = { weak: {} };
         saveState();
         renderChatMemo();
-        toast('记忆清空了');
+        toast('记忆清空了：学习计划和常错记录都清了，老师不会再主动提');
+        return;
+      }
+      var px = e.target.closest('[data-planx]');
+      if (px) {
+        if (removePlanItem(px.getAttribute('data-planx'))) toast('已从学习计划移除');
         return;
       }
       if (e.target.closest('[data-checktask]')) {
