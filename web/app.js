@@ -726,6 +726,8 @@
     renderMarks: renderMarks, lineTop: lineTop, codeLH: codeLH, applyCodeFont: applyCodeFont,
     APP_VERSION: APP_VERSION,
     loadState: loadState, saveState: saveState,
+    collectAllData: collectAllData, importAllData: importAllData, backupSummary: backupSummary,
+    exportAllData: exportAllData, handleImportFile: handleImportFile,
     filesNow: function () { return state.files; },
     profileNow: function () { return state.profile; },
     stripMarkers: stripMarkers,
@@ -1103,6 +1105,120 @@
       if (menu.contains && menu.contains(e.target)) return;
       menu.classList.remove('show');
     });
+  }
+
+  /* ---------- 备份与恢复：把本地数据整个带走 ---------- */
+
+  var BACKUP_KEYS = ['cc2010.v1', 'cc2010.consolewin'];   // 故意不含 API 密钥
+  var BACKUP_TAG = 'lishi-akmon';
+
+  function collectAllData() {
+    var out = {
+      app: BACKUP_TAG,
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      data: {}
+    };
+    for (var i = 0; i < BACKUP_KEYS.length; i++) {
+      var v = null;
+      try { v = localStorage.getItem(BACKUP_KEYS[i]); } catch (e) { v = null; }
+      if (v !== null) out.data[BACKUP_KEYS[i]] = v;
+    }
+    return out;
+  }
+
+  function backupSummary(obj) {
+    var raw = obj && obj.data && obj.data['cc2010.v1'];
+    if (!raw) return { files: 0, lessons: 0, quiz: 0, chats: 0 };
+    var st = {};
+    try { st = JSON.parse(raw); } catch (e) { st = {}; }
+    return {
+      files: Object.keys(st.files || {}).length,
+      lessons: Object.keys(st.doneLesson || {}).length,
+      quiz: Object.keys((st.quiz && st.quiz.answers) || {}).length,
+      chats: (st.chatSessions || []).length
+    };
+  }
+
+  function exportAllData() {
+    var obj = collectAllData();
+    var d = new Date();
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var name = 'lishi-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+    try {
+      var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      var sum = backupSummary(obj);
+      toast('已备份：' + sum.files + ' 个文件、' + sum.quiz + ' 道题的进度、' + sum.chats + ' 段对话');
+    } catch (e) {
+      toast('备份失败：' + e.message);
+    }
+  }
+
+  function importAllData(obj) {
+    if (!obj || obj.app !== BACKUP_TAG) throw new Error('这不是砺石的备份文件');
+    var d = obj.data || {};
+    var keys = [];
+    for (var i = 0; i < BACKUP_KEYS.length; i++) {
+      if (typeof d[BACKUP_KEYS[i]] === 'string') keys.push(BACKUP_KEYS[i]);
+    }
+    if (!keys.length) throw new Error('备份里没有可恢复的数据');
+    for (var j = 0; j < keys.length; j++) {
+      localStorage.setItem(keys[j], d[keys[j]]);
+    }
+    return keys;
+  }
+
+  function pickImportFile() {
+    var inp = $('importFile');
+    if (!inp) return;
+    inp.value = '';
+    inp.click();
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var obj;
+      try {
+        obj = JSON.parse(String(reader.result));
+      } catch (e) {
+        toast('这个文件不是 JSON，或者已经损坏');
+        return;
+      }
+      if (!obj || obj.app !== BACKUP_TAG) { toast('这不是砺石的备份文件'); return; }
+      var sum = backupSummary(obj);
+      var msg = '要用这份备份覆盖当前数据吗？\n\n' +
+        '备份里：' + sum.files + ' 个文件、' + sum.quiz + ' 道题的进度、' + sum.chats + ' 段对话\n' +
+        '（导出于 ' + (obj.exportedAt || '未知时间') + '，版本 ' + (obj.version || '?') + '）\n\n' +
+        '当前的数据会被替换，而且不能撤销。';
+      if (!window.confirm(msg)) return;
+      try {
+        importAllData(obj);
+      } catch (e) {
+        toast(e.message);
+        return;
+      }
+      toast('恢复完成，正在重新载入…');
+      setTimeout(function () { location.reload(); }, 600);
+    };
+    reader.readAsText(file);
+  }
+
+  function initBackup() {
+    var inp = $('importFile');
+    if (inp) {
+      inp.addEventListener('change', function () {
+        handleImportFile(inp.files && inp.files[0]);
+      });
+    }
   }
 
   /* ---------- 编辑器 ---------- */
@@ -1805,6 +1921,8 @@
       case 'runDebug': startDebug(); break;
       case 'closeConsole': $('consoleWin').classList.remove('show'); break;
       case 'closeWin': toast('这是网页，关掉标签页就行 🙂'); break;
+      case 'exportAll': exportAllData(); break;
+      case 'importAll': pickImportFile(); break;
       case 'aboutSim': showTab('about'); break;
       case 'shortcuts':
         showTab('about');
@@ -3423,6 +3541,7 @@
     if ($('appVer')) $('appVer').textContent = 'v' + APP_VERSION;
     initFileModel();
     initTree();
+    initBackup();
     renderTree();
     initChatMemo();
     renderChatMemo();

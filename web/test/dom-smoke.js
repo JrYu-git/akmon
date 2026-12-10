@@ -750,6 +750,37 @@ check('老师的记忆也会存（这个以前也丢了）', () => {
   }
 });
 
+/* ---------------- 备份与恢复 ---------------- */
+
+check('备份能导出、能恢复（换设备全靠它）', () => {
+  const mark = '/* 备份标记 ' + Date.now() + ' */';
+  els['code'].value = 'int main(void){ return 0; }\n' + mark;
+  els['code'].dispatch('input', {});
+
+  const pack = globalThis.AppPure.collectAllData();
+  if (pack.app !== 'lishi-akmon') throw new Error('没打标记：' + pack.app);
+  if (!pack.version || !pack.exportedAt) throw new Error('备份缺版本或时间');
+
+  const sum = globalThis.AppPure.backupSummary(pack);
+  if (sum.files < 1) throw new Error('备份里没有文件：' + JSON.stringify(sum));
+
+  globalThis.localStorage.removeItem('cc2010.v1');          // 模拟换设备：本地空了
+  if (globalThis.localStorage.getItem('cc2010.v1') !== null) throw new Error('没清干净');
+
+  const keys = globalThis.AppPure.importAllData(pack);
+  if (keys.indexOf('cc2010.v1') < 0) throw new Error('没恢复主数据');
+
+  const back = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  const all = Object.keys(back.files || {}).map(k => back.files[k]).join('\n');
+  if (!all.includes(mark)) throw new Error('恢复后代码不在了');
+});
+
+check('不是自己的备份要拒绝，不能把数据洗掉', () => {
+  let threw = false;
+  try { globalThis.AppPure.importAllData({ hello: 1 }); } catch (e) { threw = true; }
+  if (!threw) throw new Error('应该拒绝外来文件');
+});
+
 /* ---------------- 老师的学生画像 ---------------- */
 
 check('答错/报错会被记进画像，并显示在聊天面板', () => {

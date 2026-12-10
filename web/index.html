@@ -37,6 +37,9 @@
       <div class="dd-sep"></div>
       <div class="dd-item" data-act="saveC">导出 .c 文件<span class="sc">Ctrl+S</span></div>
       <div class="dd-sep"></div>
+      <div class="dd-item" data-act="exportAll">备份全部数据（代码 / 进度 / 对话）</div>
+      <div class="dd-item" data-act="importAll">从备份恢复…</div>
+      <div class="dd-sep"></div>
       <div class="dd-item" data-act="closeWin">退出</div>
     </div>
     <div class="dropdown" id="dd-edit">
@@ -324,6 +327,10 @@
 运行后弹出的黑窗口：拖标题栏可以移动，拖右下角可以改大小，双击标题栏复位，
 下次运行会回到你上次摆的位置。
 
+数据备份：文件 → 备份全部数据（代码 / 进度 / 对话 / 老师记忆），存成一个 .json。
+  换电脑、换浏览器、重装 APK 之前导一份；到新地方用「从备份恢复…」导回来。
+  注意：**AI 密钥不打包**（怕你随手把备份发出去），新设备上重新填一次就行。
+
 「文件」标签：程序用 fopen 写出来的文件会出现在这里（模拟磁盘，关页面也在），
 可以看内容、导出成真的 .txt、删除。
 
@@ -432,6 +439,8 @@
     </div>
   </div>
 </div>
+
+<input type="file" id="importFile" accept=".json,application/json" style="display:none">
 
 <div class="toast" id="toast"></div>
 
