@@ -1578,7 +1578,10 @@ html, body {
 .cont-note { margin-top: 8px; padding-top: 7px; border-top: 1px dashed #e2d3ad; }
 .cont-tip { font-size: 11px; color: #a06a10; margin-right: 8px; }
 
-/* 学习计划（会话顶端） */
+/* 学习计划（会话顶端）：原来是 flex 行排，计划条目会被挤成一行 */
+.chat-memo { display: block; }
+.chat-memo .memo-t, .chat-memo .memo-cand { display: inline; }
+
 .memo-cand { color: #4a5b6a; }
 .memo-hint { display: block; margin-top: 3px; font-size: 10.5px; color: #8a97a5; }
 .plan-hd { display: flex; align-items: center; margin-bottom: 4px; }
