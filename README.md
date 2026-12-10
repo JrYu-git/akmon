@@ -120,9 +120,15 @@ c-course/
 
 ## 版本
 
-当前 **v1.2.2**。每个版本都有 tag 和 Release，完整的改动记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前 **v1.2.3**。每个版本都有 tag 和 Release，完整的改动记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 VC2010 的报错能复现多少条，看 [报错对照表.md](报错对照表.md)。
+
+## 许可
+
+- **代码**：[PolyForm Noncommercial 1.0.0](LICENSE) —— 随便用、改、传，但**不能商用**
+- **课程文字与例题**：CC BY-NC-SA 4.0（署名 · 非商业 · 相同方式共享）
+- **第三方内容**（洛谷数据、老师课件）的来源与版权见 [NOTICE](NOTICE)
 
 ## 已知限制
 
