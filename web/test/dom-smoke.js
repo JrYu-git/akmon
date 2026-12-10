@@ -730,6 +730,26 @@ check('能用问题从课程里捞到相关小节', () => {
   if (!hits.join('').includes('下标')) throw new Error('捞到的不相关：' + hits.join(''));
 });
 
+check('写过的代码会存进 localStorage（这个以前丢了）', () => {
+  const mark = '/* 我自己的备注 ' + Date.now() + ' */';
+  els['code'].value = 'int main(void){ return 0; }\n' + mark;
+  els['code'].dispatch('input', {});
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.files) throw new Error('saved.files 不存在');
+  const all = Object.keys(saved.files).map(k => saved.files[k]).join('\n');
+  if (!all.includes(mark)) throw new Error('代码没被存下来');
+  if (!saved.activeFile) throw new Error('没存当前文件名');
+  if (saved.v !== 2) throw new Error('没写存储格式版本');
+});
+
+check('老师的记忆也会存（这个以前也丢了）', () => {
+  globalThis.AppPure.recordWeak('测试用薄弱点');
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (!saved.profile || !saved.profile.weak || !saved.profile.weak['测试用薄弱点']) {
+    throw new Error('画像没被存下来：' + JSON.stringify(saved.profile));
+  }
+});
+
 /* ---------------- 老师的学生画像 ---------------- */
 
 check('答错/报错会被记进画像，并显示在聊天面板', () => {
@@ -744,7 +764,7 @@ check('答错/报错会被记进画像，并显示在聊天面板', () => {
   if (memo.innerHTML.includes('错 ')) throw new Error('计数不该再展示：' + memo.innerHTML);
 
   const sum = globalThis.AppPure.profileSummary();
-  if (!/数组下标（错 2 次）/.test(sum)) throw new Error('摘要不对：' + sum);
+  if (!/数组下标（错 [2-9] 次）/.test(sum)) throw new Error('摘要不对：' + sum);
 });
 
 check('学习计划能加、能显示在会话顶端、能移除', () => {

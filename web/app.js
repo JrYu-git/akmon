@@ -725,6 +725,9 @@
     askText: askText, closeAsk: closeAsk, nextFileName: nextFileName,
     renderMarks: renderMarks, lineTop: lineTop, codeLH: codeLH, applyCodeFont: applyCodeFont,
     APP_VERSION: APP_VERSION,
+    loadState: loadState, saveState: saveState,
+    filesNow: function () { return state.files; },
+    profileNow: function () { return state.profile; },
     stripMarkers: stripMarkers,
     deleteFile: deleteFile, doTreeAction: doTreeAction, showTreeMenu: showTreeMenu,
     recordWeak: recordWeak, profileSummary: profileSummary, renderChatMemo: renderChatMemo,
@@ -783,7 +786,10 @@
       state.lessonId = s.lessonId || 1;
       state.exDone = s.exDone || {};
       state.doneLesson = s.doneLesson || {};
-      state.code = s.code || {};
+      state.code = s.code || {};      // 旧版字段，下面会迁移成 files
+      state.files = s.files || {};
+      state.activeFile = s.activeFile || '';
+      if (s.profile && s.profile.weak) state.profile = s.profile;
       if (s.quiz) {
         state.quiz.answers = s.quiz.answers || {};
         state.quiz.filter = s.quiz.filter || 'ch';
@@ -809,7 +815,11 @@
   function saveState() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
+        v: 2,                       // 存储格式版本，以后结构变了靠它做迁移
         lessonId: state.lessonId,
+        files: state.files,
+        activeFile: state.activeFile,
+        profile: state.profile,
         exDone: state.exDone,
         doneLesson: state.doneLesson,
         code: state.code,
