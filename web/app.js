@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.4.1';
 
   /* ==================== 纯函数 ==================== */
 
@@ -738,7 +738,7 @@
     newSession: newSession, switchSession: switchSession, deleteSession: deleteSession,
     chatSessions: chatSessions, currentSession: currentSession,
     platformDoc: platformDoc, isPlatformQ: isPlatformQ, retrieveFor: retrieveFor,
-    examHTML: examHTML, examCheck: checkExam, examTask: function (id) { return examTask(id); },
+    examHTML: examHTML, examCheck: checkExam, examImport: importExamDoc, examTask: function (id) { return examTask(id); },
     fmtReply: fmtReply, stepIndex: stepIndex, nextBreakpoint: nextBreakpoint
   };
 
@@ -1810,6 +1810,7 @@
     h += '</ul>';
 
     h += '<div class="exam-acts"><span class="askbtn" data-examdoc="1">看老师原文档</span>' +
+      '<span class="askbtn" data-examimport="1">导入 docx</span>' +
       '<span class="exam-tip">下面按算法类型练，代码会真的跑一遍判分</span></div>';
 
     for (var k = 0; k < T.length; k++) {
@@ -1910,15 +1911,42 @@
     }
   }
 
+  var EXAM_DOC_KEY = 'cc2010.examdoc';
+
+  function loadSavedExamDoc() {
+    if (root.EXAM_DOC) return;
+    try {
+      var raw = localStorage.getItem(EXAM_DOC_KEY);
+      if (raw) root.EXAM_DOC = JSON.parse(raw);
+    } catch (e) { /* 坏了就算了 */ }
+  }
+
+  function importExamDoc(file) {
+    if (!file) return;
+    if (!/\.docx$/i.test(file.name)) { toast('要 .docx 文件（Word 文档）'); return; }
+    if (typeof root.DocxImport === 'undefined') { toast('docx 解析模块没加载'); return; }
+    toast('正在读文档…');
+    file.arrayBuffer().then(function (ab) {
+      return root.DocxImport.toDoc(ab, file.name);
+    }).then(function (doc) {
+      root.EXAM_DOC = { title: doc.title, source: doc.source, html: doc.html };
+      try { localStorage.setItem(EXAM_DOC_KEY, JSON.stringify(root.EXAM_DOC)); } catch (e) { /* 存不下也能看 */ }
+      openExamDoc();
+      toast('导入好了，以后点「看老师原文档」就能看');
+    }).catch(function (e) {
+      toast('读不了这个文件：' + (e && e.message ? e.message : e));
+    });
+  }
+
   function openExamDoc() {
     var d = root.EXAM_DOC;
     var box = $('docModal');
     var body = $('docBody');
     if (!box || !body) return;
     if (!d) {
-      body.innerHTML = '<div class="doc-missing">这份原文档没有随仓库分发——它是老师的材料，版权归老师。' +
-        '\n\n本地放好后就能在这里看：把 web/exam-doc.js（或原始 docx 转出来的版本）放进 web/ 目录即可。' +
-        '\n\n看老师原文档的要点，可以点上面的「考试说明」——题型、分值、规则都在。' +
+      body.innerHTML = '<div class="doc-missing">还没有原文档。\n\n' +
+        '点「导入 docx」，选老师发的那份文件——它只在你自己的浏览器里解析和保存，' +
+        '不会上传、也不会进仓库。\n\n导入过一次，以后点「看老师原文档」直接就能看。' +
         '</div>';
     } else {
       body.innerHTML = '<div class="doc-src">' + esc(d.source || '') + '</div>' + d.html;
@@ -3710,6 +3738,12 @@
     if ($('docModal')) $('docModal').addEventListener('click', function (e) {
       if (e.target === $('docModal')) $('docModal').classList.remove('show');
     });
+    loadSavedExamDoc();
+    if ($('examDocFile')) $('examDocFile').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      importExamDoc(f);
+      this.value = '';
+    });
     /* 老师原文档是私有的：有就加载，没有就算了（404 不报错） */
     var ds = document.createElement('script');
     ds.src = 'exam-doc.js';
@@ -3893,6 +3927,8 @@
       }
       var exd = e.target.closest('[data-examdoc]');
       if (exd) { openExamDoc(); return; }
+      var exi = e.target.closest('[data-examimport]');
+      if (exi) { if ($('examDocFile')) $('examDocFile').click(); return; }
       var exc = e.target.closest('[data-excheck]');
       if (exc) { checkExam(exc.getAttribute('data-excheck')); return; }
       var exa = e.target.closest('[data-exans]');

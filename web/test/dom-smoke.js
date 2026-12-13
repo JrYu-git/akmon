@@ -164,6 +164,7 @@ require('../lectures.js');
 require('../problems.js');
 require('../quiz.js');
 require('../exam.js');
+require('../docx.js');
 require('../daily.js');
 require('../chat.js');
 require('../app.js');
@@ -698,6 +699,18 @@ check('填错了不会判通过', () => {
   globalThis.AppPure.examCheck('x3', ['>']);
   const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
   if (saved.examDone && saved.examDone.x3) throw new Error('填错了却判通过');
+});
+
+/* ---------------- docx 导入（纯函数部分） ---------------- */
+
+check('docx 解析器能认出代码行和正文', () => {
+  const D = globalThis.DocxImport;
+  if (!D.looksLikeCode('#include <stdio.h>')) throw new Error('#include 没认成代码');
+  if (!D.looksLikeCode('}')) throw new Error('} 没认成代码');
+  if (D.looksLikeCode('机考，闭卷，时长120分钟。')) throw new Error('正文被当成代码了');
+  const html = D.paragraphsToHtml(['#include <stdio.h>', 'int main()', '{', '}', '这是正文']);
+  if (!html.includes('<pre class="doc-code">')) throw new Error('代码没包进 pre');
+  if (!html.includes('<p>这是正文</p>')) throw new Error('正文没包进 p');
 });
 
 /* ---------------- 分会话 ---------------- */
