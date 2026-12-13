@@ -351,7 +351,7 @@
           this.p++;
           var sz = this.parseAssign();
           this.expect(']');
-          dims.push(sz.k === 'num' ? sz.v : 0);
+          dims.push(constEval(sz, this.enums));
         }
         fields.push({ name: nm, type: { base: t.base, tag: t.tag, ptr: t.ptr, dims: dims } });
         if (!this.eat(',')) break;
@@ -403,7 +403,13 @@
       this.expect(';');
       return { k: 'gvar', decls: d0, line: line };
     }
-    var type = this.parseType();
+    // C89 允许省略返回类型，默认 int。考试资料里几乎全是 `main()` / `fun()` 这种写法。
+    var type;
+    if (!this.isTypeStart() && this.peek().type === 'id' && this.peek(1).value === '(') {
+      type = { base: 'int', ptr: 0, dims: [], implicit: true };
+    } else {
+      type = this.parseType();
+    }
 
     // 多个指针
     while (this.at('*')) {
@@ -451,6 +457,26 @@
       var line = this.line();
       var type = this.parseType();
       while (this.at('*')) { this.p++; type.ptr++; }
+
+      // 指向数组的指针形参：int (*a)[N]。矩阵题的标准写法，
+      // 运行时靠实参自己带的 dims 走索引，所以这里只要把声明解析掉。
+      if (this.at('(') && this.t[this.p + 1] && this.t[this.p + 1].value === '*') {
+        this.p += 2;
+        var nm2 = null;
+        if (this.peek().type === 'id') { nm2 = this.peek().value; this.p++; }
+        while (this.at('*')) { this.p++; type.ptr++; }
+        this.expect(')');
+        if (this.at('[')) {
+          this.p++;
+          if (!this.at(']')) this.parseExpr();
+          this.expect(']');
+        }
+        type.ptr++;
+        params.push({ name: nm2, type: type, line: line });
+        if (this.eat(',')) continue;
+        break;
+      }
+
       var name = null;
       if (this.peek().type === 'id') { name = this.peek().value; this.p++; }
       // 数组形参：int a[] 或 int a[10]，都退化成指针
@@ -490,7 +516,7 @@
           if (sizeExpr.k !== 'num') {
             this.lint.push({ line: l2, text: '数组长度必须是常量，变长数组（VLA）是 C99 的，VC2010 不支持。' });
           }
-          dims.push(sizeExpr.k === 'num' ? sizeExpr.v : 0);
+          dims.push(constEval(sizeExpr, this.enums));
         }
       }
       var init = null;
@@ -1068,6 +1094,36 @@
 
   function isDblVal(v) { return v !== null && typeof v === 'object' && v.d !== undefined; }
   function isPtrVal(v) { return v !== null && typeof v === 'object' && v.hasOwnProperty('p'); }
+
+  /* 数组维度里的常量表达式：数字、括号、宏展开后的 (4)、2*3、(M)*(N) 等。
+     以前只认裸数字，`#define N 4` + `int a[M][N]` 会被算成 0 个元素。 */
+  function constEval(node, enums) {
+    if (!node) return 0;
+    if (node.k === 'num') return node.v;
+    if (node.k === 'paren') return constEval(node.e, enums);
+    if (node.k === 'un') {
+      var a = constEval(node.e, enums);
+      if (node.op === '-') return -a;
+      if (node.op === '~') return ~a;
+      if (node.op === '!') return a ? 0 : 1;
+      return a;
+    }
+    if (node.k === 'bin') {
+      var l = constEval(node.l, enums), r = constEval(node.r, enums);
+      switch (node.op) {
+        case '+': return l + r;
+        case '-': return l - r;
+        case '*': return l * r;
+        case '/': return r ? Math.trunc(l / r) : 0;
+        case '%': return r ? l % r : 0;
+        case '<<': return l << r;
+        case '>>': return l >> r;
+      }
+      return 0;
+    }
+    if (node.k === 'id' && enums && enums[node.name] !== undefined) return enums[node.name];
+    return 0;
+  }
 
   function prodDims(dims) {
     var n = 1;
@@ -2453,6 +2509,23 @@
 
     if (isFile) src.p.file.pos = pos;
     else this.inputPos = pos;
+    return buf;
+  };
+
+  /* gets：从 stdin 读一整行，去掉换行，写进 char 数组。谭浩强的书里到处是它 */
+  BUILTINS.gets = function (args, line) {
+    var buf = args[0];
+    if (!isPtrVal(buf) || !buf.p) throw CErr('gets 的参数要是一个 char 数组', line);
+    var text = this.input || '';
+    var pos = this.inputPos || 0;
+    var count = 0;
+    while (pos < text.length && text[pos] !== '\n') {
+      this.writeCell(buf.p.arr, buf.p.idx + count, text.charCodeAt(pos), line);
+      pos++; count++;
+    }
+    if (pos < text.length && text[pos] === '\n') pos++;
+    this.writeCell(buf.p.arr, buf.p.idx + count, 0, line);
+    this.inputPos = pos;
     return buf;
   };
 

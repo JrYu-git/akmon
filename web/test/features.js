@@ -269,5 +269,25 @@ ok('sizeof 字符串字面量含末尾 \\0',
   '#include <stdio.h>\nint main(void){ printf("%d\\n", (int)sizeof("abcd")); return 0; }',
   '5');
 
+/* ---------- 期末复习资料里暴露的四个洞（2026-12-05 那份 docx） ---------- */
+
+ok('C89 隐式 int：main() 不写返回类型也能跑',
+  '#include <stdio.h>\nmain()\n{ printf("hi"); }\n', 'hi');
+
+ok('C89 隐式 int：fun() 不写返回类型',
+  '#include <stdio.h>\nfun(int a){ return a*2; }\nmain(){ printf("%d", fun(21)); }\n', '42');
+
+ok('gets() 能读一整行（去掉换行）',
+  '#include <stdio.h>\nmain(){ char s[20]; gets(s); printf("[%s]", s); }\n', '[abc]', 'abc\n');
+
+ok('#define 的维度能算对（int a[2][N]）',
+  '#include <stdio.h>\n#define N 4\nmain(){ int a[2][N]; a[1][3]=7; printf("%d", a[1][3]); }\n', '7');
+
+ok('数组维度能写表达式 (2*3、M*N)',
+  '#include <stdio.h>\n#define M 2\n#define N 3\nmain(){ int a[M][N]; a[1][2]=5; printf("%d", a[1][2]); }\n', '5');
+
+ok('矩阵题的形参 int (*a)[N] 能用',
+  '#include <stdio.h>\n#define N 4\nvoid fun(int (*a)[N], int x){ a[x][0]=99; }\nmain(){ int b[3][N]={0}; fun(b,2); printf("%d", b[2][0]); }\n', '99');
+
 console.log('\n通过 ' + pass + ' / ' + (pass + fail));
 process.exit(fail ? 1 : 0);
