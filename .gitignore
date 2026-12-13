@@ -29,3 +29,7 @@ package-lock.json
 *.log
 *.tmp
 .tmp/
+
+# 老师发的复习资料：版权归老师，只在本地留存，不进公开仓库
+web/exam-doc.js
+复习/

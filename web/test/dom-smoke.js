@@ -163,6 +163,7 @@ require('../exercises.js');
 require('../lectures.js');
 require('../problems.js');
 require('../quiz.js');
+require('../exam.js');
 require('../daily.js');
 require('../chat.js');
 require('../app.js');
@@ -666,6 +667,37 @@ check('例题都带思路和逐句讲解', () => {
     if (!s.ex.think || !s.ex.notes || !s.ex.notes.length) miss++;
   }));
   if (miss) throw new Error(miss + ' 个例题缺思路或讲解');
+});
+
+/* ---------------- 期末冲刺 ---------------- */
+
+check('冲刺页有分值表、规则和 8 道题', () => {
+  const h = globalThis.AppPure.examHTML();
+  ['程序填空', '程序改错', '程序设计', '函数、指针、数组'].forEach(k => {
+    if (!h.includes(k)) throw new Error('缺少「' + k + '」');
+  });
+  const n = (h.match(/class="ex-card/g) || []).length;
+  if (n !== 8) throw new Error('题目数量不对：' + n);
+  if (!h.includes('看老师原文档')) throw new Error('没有原文档入口');
+});
+
+check('8 道冲刺题的标准答案都能判通过', () => {
+  const T = globalThis.EXAM.TASKS;
+  const done = {};
+  T.forEach(t => {
+    globalThis.AppPure.examCheck(t.id, t.answers);
+    const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+    if (!saved.examDone || !saved.examDone[t.id]) throw new Error(t.id + ' 没判过：' + t.title);
+    done[t.id] = 1;
+  });
+  if (Object.keys(done).length !== T.length) throw new Error('没全部通过');
+});
+
+check('填错了不会判通过', () => {
+  globalThis.localStorage.setItem('cc2010.v1', JSON.stringify({ examDone: {} }));
+  globalThis.AppPure.examCheck('x3', ['>']);
+  const saved = JSON.parse(globalThis.localStorage.getItem('cc2010.v1'));
+  if (saved.examDone && saved.examDone.x3) throw new Error('填错了却判通过');
 });
 
 /* ---------------- 分会话 ---------------- */

@@ -143,6 +143,7 @@
         <div class="ttab" data-ttab="teacher">问老师</div>
         <div class="ttab" data-ttab="bank">题库</div>
         <div class="ttab" data-ttab="sandbox">沙盒</div>
+        <div class="ttab" data-ttab="exam">冲刺</div>
       </div>
       <div class="teach-body" id="teachBody"></div>
 
@@ -289,6 +290,11 @@
   图片会自动压缩后一起发给模型。注意：只有支持视觉的模型能看图
   （例如 glm-4v、qwen-vl-max、gpt-4o 这类），普通模型会报错，那时把图去掉再问。
 
+「冲刺」怎么用：按老师期末复习资料的题型整理的 8 道填空题，每道都能真的跑。
+填进空里点「判分」，它会替你补全代码、运行、比输出——不看写法，只看结果对不对。
+想先看看答案就点「看答案」，卡住了点「提示」。上面还有考试的分值分布和规则。
+「看老师原文档」只在你自己把资料放进来之后才看得到（那是老师的材料，不随仓库分发）。
+
 「问老师」怎么用：
 顶上是会话列表，可以开多个对话互不干扰。
 跟老师说「这个知识点我没掌握」→ 它会写进**学习计划**，跨会话保留，显示在会话顶端；
@@ -367,6 +373,16 @@
     <label>stdin</label>
     <input id="cwInput" placeholder="程序用 scanf 读的输入写这里，例如：18 1.75" spellcheck="false">
     <button id="cwRun">重新运行</button>
+  </div>
+</div>
+
+<div class="modal" id="docModal">
+  <div class="modal-box doc-modal-box">
+    <div class="modal-head">
+      <span id="docTitle">老师发的复习资料</span>
+      <span class="modal-x" id="docClose">✕</span>
+    </div>
+    <div class="modal-body doc-body" id="docBody"></div>
   </div>
 </div>
 
@@ -451,6 +467,7 @@
 <script src="lectures.js"></script>
 <script src="problems.js"></script>
 <script src="quiz.js"></script>
+<script src="exam.js"></script>
 <script src="daily.js"></script>
 <script src="chat.js"></script>
 <script src="app.js"></script>

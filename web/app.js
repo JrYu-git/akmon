@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.3.1';
+  var APP_VERSION = '1.4.0';
 
   /* ==================== 纯函数 ==================== */
 
@@ -738,6 +738,7 @@
     newSession: newSession, switchSession: switchSession, deleteSession: deleteSession,
     chatSessions: chatSessions, currentSession: currentSession,
     platformDoc: platformDoc, isPlatformQ: isPlatformQ, retrieveFor: retrieveFor,
+    examHTML: examHTML, examCheck: checkExam, examTask: function (id) { return examTask(id); },
     fmtReply: fmtReply, stepIndex: stepIndex, nextBreakpoint: nextBreakpoint
   };
 
@@ -763,6 +764,7 @@
     activeFile: '',
     profile: { weak: {} },
     plan: [],
+    examDone: {},
     chatSessions: [],
     chatCurrent: '',
     apiCfg: null,
@@ -803,6 +805,7 @@
       state.quizView = s.quizView || 'daily';
       state.codeFS = s.codeFS || 13;
       state.plan = Array.isArray(s.plan) ? s.plan : [];
+      state.examDone = s.examDone || {};
       state.chatSessions = Array.isArray(s.chatSessions) ? s.chatSessions : [];
       state.chatCurrent = s.chatCurrent || '';
       state.snippets = s.snippets || [];
@@ -829,6 +832,7 @@
         daily: state.daily,
         quizView: state.quizView,
         plan: state.plan,
+        examDone: state.examDone,
         chatSessions: state.chatSessions,
         chatCurrent: state.chatCurrent,
         codeFS: state.codeFS,
@@ -1765,12 +1769,170 @@
 
   /* ---------- 教学面板 ---------- */
 
+  /* ---------- 期末冲刺 ---------- */
+
+  function examData() { return root.EXAM || { INFO: {}, TASKS: [] }; }
+
+  function examNorm(s) {
+    return String(s || '').replace(/\r/g, '').split('\n')
+      .map(function (x) { return x.replace(/\s+$/, ''); })
+      .join('\n').replace(/\n+$/, '');
+  }
+
+  function examProgText() {
+    var T = examData().TASKS;
+    var n = 0;
+    for (var i = 0; i < T.length; i++) if (state.examDone[T[i].id]) n++;
+    return n + ' / ' + T.length;
+  }
+
+  function examBlankCode(t) {
+    return esc(t.code).replace(/___(\d)___/g, '<span class="ex-blank">＿' + '$1' + '＿</span>');
+  }
+
+  function examHTML() {
+    var E = examData(), I = E.INFO, T = E.TASKS;
+    var h = '<div class="exam">';
+    h += '<div class="exam-hd"><b>' + esc(I.title || '期末冲刺') + '</b>' +
+      '<span class="exam-sub">' + esc(I.subtitle || '') + '</span>' +
+      '<span class="exam-prog">已通过 ' + examProgText() + '</span></div>';
+
+    h += '<table class="exam-score"><tr><th>题型</th><th>分值</th><th>怎么答</th></tr>';
+    for (var i = 0; i < (I.scores || []).length; i++) {
+      var r = I.scores[i];
+      h += '<tr><td>' + esc(r[0]) + '</td><td class="n">' + r[1] + '</td><td>' + esc(r[2]) + '</td></tr>';
+    }
+    h += '</table>';
+
+    h += '<div class="exam-focus">' + esc(I.focus || '') + '</div>';
+    h += '<ul class="exam-rules">';
+    for (var j = 0; j < (I.rules || []).length; j++) h += '<li>' + esc(I.rules[j]) + '</li>';
+    h += '</ul>';
+
+    h += '<div class="exam-acts"><span class="askbtn" data-examdoc="1">看老师原文档</span>' +
+      '<span class="exam-tip">下面按算法类型练，代码会真的跑一遍判分</span></div>';
+
+    for (var k = 0; k < T.length; k++) {
+      var t = T[k], done = !!state.examDone[t.id];
+      h += '<div class="ex-card' + (done ? ' done' : '') + '" id="ex-' + t.id + '">';
+      h += '<div class="ex-hd"><b>' + (k + 1) + '. ' + esc(t.cat) + ' · ' + esc(t.title) + '</b>' +
+        (done ? '<span class="ex-ok">✓ 通过</span>' : '') + '</div>';
+      h += '<div class="ex-prompt">' + esc(t.prompt) + '</div>';
+      h += '<pre class="ex-code">' + examBlankCode(t) + '</pre>';
+      h += '<div class="ex-blanks">';
+      for (var b = 0; b < t.answers.length; b++) {
+        h += '<label class="ex-bl"><span>空 ' + (b + 1) + '</span>' +
+          '<input class="ex-in" data-exin="' + t.id + ':' + b + '" spellcheck="false" placeholder="填这里"></label>';
+      }
+      h += '</div>';
+      h += '<div class="ex-acts">' +
+        '<span class="askbtn" data-excheck="' + t.id + '">判分</span>' +
+        '<span class="askbtn" data-exans="' + t.id + '">看答案</span>' +
+        '<span class="askbtn" data-exhint="' + t.id + '">提示</span>' +
+        '</div>';
+      h += '<div class="ex-result" id="exres-' + t.id + '"></div>';
+      h += '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function examTask(id) {
+    var T = examData().TASKS;
+    for (var i = 0; i < T.length; i++) if (T[i].id === id) return T[i];
+    return null;
+  }
+
+  function examInputs(id) {
+    var out = [];
+    var list = document.querySelectorAll('[data-exin^="' + id + ':"]');
+    for (var i = 0; i < list.length; i++) out.push(list[i]);
+    return out;
+  }
+
+  function examFill(id, values) {
+    var ins = examInputs(id);
+    for (var i = 0; i < ins.length && i < values.length; i++) ins[i].value = values[i];
+  }
+
+  function checkExam(id, values) {
+    var t = examTask(id);
+    if (!t) return;
+    var box = $('exres-' + id);
+    var ins = examInputs(id);
+    if (!values) {
+      values = [];
+      for (var q = 0; q < ins.length; q++) values.push(ins[q].value);
+    }
+    var code = t.code;
+    for (var i = 0; i < t.answers.length; i++) {
+      var v = values[i];
+      if (!String(v).trim()) {
+        box.className = 'ex-result bad';
+        box.textContent = '第 ' + (i + 1) + ' 个空还没填。';
+        return;
+      }
+      code = code.replace('___' + (i + 1) + '___', v);
+    }
+
+    var r;
+    try { r = MiniC.run(code, { input: t.stdin || '' }); }
+    catch (e) { box.className = 'ex-result bad'; box.textContent = '模拟器出错：' + e.message; return; }
+
+    if (!r.ok) {
+      box.className = 'ex-result bad';
+      box.innerHTML = '<b>没跑起来</b>：第 ' + r.error.line + ' 行 ' + esc(r.error.cError);
+      return;
+    }
+    var got = examNorm(r.out), want = examNorm(t.expect);
+    if (got === want) {
+      state.examDone[id] = true;
+      saveState();
+      box.className = 'ex-result ok';
+      box.innerHTML = '<b>✓ 通过</b>　输出和标准答案一致。';
+      var card = $('ex-' + id);
+      if (card) {
+        card.className = 'ex-card done';
+        var hd = card.querySelector ? card.querySelector('.ex-hd') : null;
+        if (hd && !card.querySelector('.ex-ok')) {
+          var sp = document.createElement('span');
+          sp.className = 'ex-ok';
+          sp.textContent = '✓ 通过';
+          hd.appendChild(sp);
+        }
+      }
+      var pg = document.querySelector('.exam-prog');
+      if (pg) pg.textContent = '已通过 ' + examProgText();
+    } else {
+      box.className = 'ex-result bad';
+      box.innerHTML = '<b>还不对</b><br>期望输出：<pre>' + esc(t.expect) + '</pre>实际输出：<pre>' +
+        esc(r.out || '（没有输出）') + '</pre>';
+    }
+  }
+
+  function openExamDoc() {
+    var d = root.EXAM_DOC;
+    var box = $('docModal');
+    var body = $('docBody');
+    if (!box || !body) return;
+    if (!d) {
+      body.innerHTML = '<div class="doc-missing">这份原文档没有随仓库分发——它是老师的材料，版权归老师。' +
+        '\n\n本地放好后就能在这里看：把 web/exam-doc.js（或原始 docx 转出来的版本）放进 web/ 目录即可。' +
+        '\n\n看老师原文档的要点，可以点上面的「考试说明」——题型、分值、规则都在。' +
+        '</div>';
+    } else {
+      body.innerHTML = '<div class="doc-src">' + esc(d.source || '') + '</div>' + d.html;
+    }
+    box.classList.add('show');
+  }
+
   function renderTeach() {
     var lesson = currentLesson();
     var body = $('teachBody');
     if (state.ttab === 'teacher' || state.ttab === 'bank' || state.ttab === 'sandbox') return;
     if (state.ttab === 'lesson') body.innerHTML = state.lessonMap ? mapHTML() : lessonHTML(lesson, state);
     else if (state.ttab === 'ex') body.innerHTML = exHTML(lesson, state);
+    else if (state.ttab === 'exam') body.innerHTML = examHTML();
     else body.innerHTML = quizHTML();
 
     var sel = $('lessonSel');
@@ -3544,6 +3706,15 @@
     initBackup();
     renderTree();
     initChatMemo();
+    if ($('docClose')) $('docClose').addEventListener('click', function () { $('docModal').classList.remove('show'); });
+    if ($('docModal')) $('docModal').addEventListener('click', function (e) {
+      if (e.target === $('docModal')) $('docModal').classList.remove('show');
+    });
+    /* 老师原文档是私有的：有就加载，没有就算了（404 不报错） */
+    var ds = document.createElement('script');
+    ds.src = 'exam-doc.js';
+    ds.onerror = function () { /* 没放就没放 */ };
+    if (document.head) document.head.appendChild(ds);
     renderChatMemo();
     applyCodeFontVars();
 
@@ -3718,6 +3889,22 @@
       var px = e.target.closest('[data-planx]');
       if (px) {
         if (removePlanItem(px.getAttribute('data-planx'))) toast('已从学习计划移除');
+        return;
+      }
+      var exd = e.target.closest('[data-examdoc]');
+      if (exd) { openExamDoc(); return; }
+      var exc = e.target.closest('[data-excheck]');
+      if (exc) { checkExam(exc.getAttribute('data-excheck')); return; }
+      var exa = e.target.closest('[data-exans]');
+      if (exa) {
+        var t0 = examTask(exa.getAttribute('data-exans'));
+        if (t0) { examFill(t0.id, t0.answers); toast('答案填好了，点「判分」看看能不能跑通'); }
+        return;
+      }
+      var exh = e.target.closest('[data-exhint]');
+      if (exh) {
+        var t1 = examTask(exh.getAttribute('data-exhint'));
+        if (t1) toast(t1.hints.join('；'));
         return;
       }
       if (e.target.closest('[data-checktask]')) {

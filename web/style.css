@@ -1608,3 +1608,74 @@ html, body {
   border: 1px solid #cfdced; border-radius: 3px; background: #fff;
   color: #2c3e50; font-family: inherit;
 }
+
+/* ============================================================
+   期末冲刺
+   ============================================================ */
+.exam { padding-bottom: 20px; }
+.exam-hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.exam-hd b { font-size: 14px; color: #16405e; }
+.exam-sub { font-size: 11px; color: #6b7b8a; }
+.exam-prog { margin-left: auto; font-size: 11px; color: #2e7d5b; font-weight: 600; }
+.exam-score { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 8px; }
+.exam-score th {
+  text-align: left; padding: 4px 6px; background: #eef4fa; color: #35526b;
+  border-bottom: 1px solid #d6e3ef; font-weight: 600;
+}
+.exam-score td { padding: 4px 6px; border-bottom: 1px solid #eef2f6; vertical-align: top; line-height: 1.5; }
+.exam-score td.n { color: #b3261e; font-weight: 700; white-space: nowrap; }
+/* 题型列别被挤成竖排 */
+.exam-score th:first-child, .exam-score td:first-child,
+.exam-score th:nth-child(2), .exam-score td:nth-child(2) { white-space: nowrap; }
+.exam-score th:nth-child(3) { font-weight: 500; }
+.exam-focus {
+  font-size: 11.5px; color: #6b5410; background: #fffdf2; border-left: 3px solid #e6c34a;
+  padding: 6px 9px; margin-bottom: 7px; line-height: 1.55;
+}
+.exam-rules { margin: 0 0 9px 16px; padding: 0; font-size: 11.5px; color: #4a5b6a; line-height: 1.65; }
+.exam-acts { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.exam-tip { font-size: 10.5px; color: #8a97a5; }
+
+.ex-card {
+  border: 1px solid #dde7f0; border-radius: 4px; background: #fff;
+  padding: 9px 10px; margin-bottom: 10px;
+}
+.ex-card.done { border-color: #a5d6a7; background: #fbfffb; }
+.ex-hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.ex-hd b { font-size: 12.5px; color: #22384a; }
+.ex-ok { font-size: 10.5px; color: #1a7f37; }
+.ex-prompt { font-size: 11.5px; color: #4a5b6a; line-height: 1.55; margin-bottom: 6px; }
+.ex-code {
+  margin: 0 0 7px; padding: 7px 9px; background: #f8fafc; border: 1px solid #e5edf4;
+  font-family: Consolas, Menlo, monospace; font-size: 11px; line-height: 1.55;
+  white-space: pre; overflow-x: auto; color: #24384a;
+}
+.ex-blank { background: #fff2c9; color: #8a6d14; padding: 0 1px; border-radius: 2px; }
+.ex-blanks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
+.ex-bl { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #6b7b8a; }
+.ex-in {
+  width: 150px; padding: 3px 6px; border: 1px solid #cfdced; border-radius: 3px;
+  font-family: Consolas, Menlo, monospace; font-size: 11.5px;
+}
+.ex-result { font-size: 11.5px; margin-top: 6px; line-height: 1.5; }
+.ex-result.ok { color: #1a7f37; }
+.ex-result.bad { color: #b3261e; }
+.ex-result pre {
+  margin: 4px 0; padding: 5px 7px; background: #f7f7f7; border: 1px solid #e6e6e6;
+  font-family: Consolas, Menlo, monospace; font-size: 11px; white-space: pre-wrap;
+}
+
+/* 原文档查看 */
+.doc-modal-box { width: 760px; }
+.doc-body { max-height: 72vh; overflow: auto; font-size: 12px; line-height: 1.65; color: #22384a; }
+.doc-body p { margin: 0 0 6px; }
+.doc-body .doc-code {
+  margin: 4px 0 8px; padding: 7px 9px; background: #f8fafc; border: 1px solid #e5edf4;
+  font-family: Consolas, Menlo, monospace; font-size: 11px; line-height: 1.5;
+  white-space: pre; overflow-x: auto;
+}
+.doc-src { font-size: 10.5px; color: #95a3b0; margin-bottom: 8px; }
+.doc-missing {
+  white-space: pre-wrap; padding: 10px; background: #fffdf2;
+  border-left: 3px solid #e6c34a; color: #6b5410; font-size: 11.5px; line-height: 1.7;
+}
