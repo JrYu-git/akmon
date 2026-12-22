@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.4.1';
+  var APP_VERSION = '1.5.0';
 
   /* ==================== 纯函数 ==================== */
 
