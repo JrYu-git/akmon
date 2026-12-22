@@ -1796,6 +1796,8 @@
     h += '<div class="exam-hd"><b>' + esc(I.title || '期末冲刺') + '</b>' +
       '<span class="exam-sub">' + esc(I.subtitle || '') + '</span>' +
       '<span class="exam-prog">已通过 ' + examProgText() + '</span></div>';
+    h += '<div class="mock-launch"><button type="button" data-mock-open>模拟考试</button>' +
+      '<span>40 道选择题 + 3 道程序题<br>随机卷、固定卷或继续上次模拟</span></div>';
 
     h += '<table class="exam-score"><tr><th>题型</th><th>分值</th><th>怎么答</th></tr>';
     for (var i = 0; i < (I.scores || []).length; i++) {
@@ -1912,6 +1914,47 @@
   }
 
   var EXAM_DOC_KEY = 'cc2010.examdoc';
+
+  // Keep the iframe alive on return so its editor and clock survive a trip to the course.
+  function initMockExam() {
+    var dialog = $('mockDialog'), frame = $('mockFrame');
+    if (!dialog || !frame || !dialog.showModal) return;
+    $('mockBack').addEventListener('click', function () { dialog.close(); });
+    root.addEventListener('message', function (event) {
+      if (!dialog.open || event.source !== frame.contentWindow) return;
+      // file:// browsers may serialize the local origin as "null".
+      var localFile = root.location.protocol === 'file:' && event.origin === 'null';
+      if (!localFile && event.origin !== root.location.origin) return;
+      var data = event.data;
+      if (!data || data.type !== 'akmon:review-wrong' || !Array.isArray(data.answers)) return;
+      var added = 0;
+      data.answers.slice(0, 40).forEach(function (item) {
+        if (!item || !Number.isInteger(item.choice)) return;
+        var q = root.QUIZ.find(function (x) { return x.id === item.id; });
+        if (!q || item.choice < 0 || item.choice >= q.options.length ||
+            q.answer === item.choice || state.quiz.answers[q.id] !== undefined) return;
+        state.quiz.answers[q.id] = item.choice;
+        added++;
+      });
+      dialog.close();
+      state.quizView = 'bank';
+      state.quiz.filter = 'wrong';
+      saveState();
+      setTTab('quiz');
+      toast('已加入 ' + added + ' 道错题，保留了已有的自测答案');
+    });
+  }
+
+  function openMockExam() {
+    var dialog = $('mockDialog'), frame = $('mockFrame');
+    if (!dialog || !dialog.showModal) {
+      root.open('mock/index.html', '_blank', 'noopener');
+      return;
+    }
+    if (!frame.hasAttribute('src')) frame.src = 'mock/index.html';
+    dialog.showModal();
+    frame.focus();
+  }
 
   function loadSavedExamDoc() {
     if (root.EXAM_DOC) return;
@@ -3739,6 +3782,7 @@
       if (e.target === $('docModal')) $('docModal').classList.remove('show');
     });
     loadSavedExamDoc();
+    initMockExam();
     if ($('examDocFile')) $('examDocFile').addEventListener('change', function () {
       var f = this.files && this.files[0];
       importExamDoc(f);
@@ -3805,6 +3849,7 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      if ($('mockDialog') && $('mockDialog').open) return;
       var ctrl = e.ctrlKey;
       var meta = e.metaKey;
       // Mac 上 F5 要按 Fn，所以也给一套不用功能键的：⌘+Enter 运行，⌘+Shift+Enter 只生成
@@ -3925,6 +3970,7 @@
         if (removePlanItem(px.getAttribute('data-planx'))) toast('已从学习计划移除');
         return;
       }
+      if (e.target.closest('[data-mock-open]')) { openMockExam(); return; }
       var exd = e.target.closest('[data-examdoc]');
       if (exd) { openExamDoc(); return; }
       var exi = e.target.closest('[data-examimport]');

@@ -292,6 +292,9 @@
   （例如 glm-4v、qwen-vl-max、gpt-4o 这类），普通模型会报错，那时把图去掉再问。
 
 「冲刺」怎么用：按老师期末复习资料的题型整理的 8 道填空题，每道都能真的跑。
+点「模拟考试」进入独立考场，用 11005 演练登录、打开 .sln、运行和交卷。
+随机卷按考点从自测题库抽题，固定卷方便重练。返回课程时倒计时仍在继续。
+交卷后点「退出系统」，再点右下角「退出」看复盘。随机卷错题可自选加入自测错题本。
 填进空里点「判分」，它会替你补全代码、运行、比输出——不看写法，只看结果对不对。
 想先看看答案就点「看答案」，卡住了点「提示」。上面还有考试的分值分布和规则。
 「看老师原文档」只在你自己把资料放进来之后才看得到（那是老师的材料，不随仓库分发）。
@@ -461,6 +464,13 @@
 
 <div class="toast" id="toast"></div>
 
+<dialog id="mockDialog" aria-label="砺石模拟考试">
+  <div class="mock-header">
+    <button type="button" id="mockBack">← 返回砺石</button>
+    <span>模拟考试　·　离开考场后计时继续</span>
+  </div>
+  <iframe id="mockFrame" title="C 语言机考模拟器"></iframe>
+</dialog>
 <script src="interp.js"></script>
 <script src="lessons.js"></script>
 <script src="lessons-extra.js"></script>

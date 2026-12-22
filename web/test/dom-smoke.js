@@ -672,6 +672,8 @@ check('例题都带思路和逐句讲解', () => {
 
 /* ---------------- 期末冲刺 ---------------- */
 
+check('模拟考试能组卷、校验模板并用 MiniC 生成 out.dat', require('./mock-exam.js'));
+
 check('冲刺页有分值表、规则和 8 道题', () => {
   const h = globalThis.AppPure.examHTML();
   ['程序填空', '程序改错', '程序设计', '函数、指针、数组'].forEach(k => {
@@ -680,6 +682,7 @@ check('冲刺页有分值表、规则和 8 道题', () => {
   const n = (h.match(/class="ex-card/g) || []).length;
   if (n !== 8) throw new Error('题目数量不对：' + n);
   if (!h.includes('看老师原文档')) throw new Error('没有原文档入口');
+  if (!h.includes('data-mock-open')) throw new Error('没有模拟考试入口');
 });
 
 check('8 道冲刺题的标准答案都能判通过', () => {
