@@ -5,7 +5,7 @@
   'use strict';
 
   /* 版本号：只在这里改一处；换版本时同步 CHANGELOG.md 和 android/app/build.gradle */
-  var APP_VERSION = '1.5.0';
+  var APP_VERSION = '1.6.0';
 
   /* ==================== 纯函数 ==================== */
 
@@ -1931,8 +1931,14 @@
       data.answers.slice(0, 40).forEach(function (item) {
         if (!item || !Number.isInteger(item.choice)) return;
         var q = root.QUIZ.find(function (x) { return x.id === item.id; });
-        if (!q || item.choice < 0 || item.choice >= q.options.length ||
-            q.answer === item.choice || state.quiz.answers[q.id] !== undefined) return;
+        if (!q || state.quiz.answers[q.id] !== undefined) return;
+        var dont = !!item.dont;
+        // choice = -1 表示"标记了不会"：记成错题，但不假装选过哪个选项
+        if (!dont) {
+          if (item.choice < 0 || item.choice >= q.options.length || q.answer === item.choice) return;
+        } else if (item.choice >= q.options.length) {
+          return;
+        }
         state.quiz.answers[q.id] = item.choice;
         added++;
       });

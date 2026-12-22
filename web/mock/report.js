@@ -12,6 +12,7 @@ function reset() {
     }
     catch { }
     old = null;
+    useVariant(false);
     S = fresh();
     expired = false;
     big = false;
@@ -37,7 +38,7 @@ function rememberAttempt() {
     const summary = {
         stop: S.stop, random: S.paper === 'random',
         seconds: Math.floor((S.stop - S.start) / 1000),
-        score: bank.filter((q, i) => S.answer[i] === q[2]).length,
+        score: bank.filter((q, i) => S.answer[i] === q[2] && !(S.dont || []).includes(i)).length,
         programs: [40, 41, 42].filter(done).length
     };
     try {
@@ -65,8 +66,14 @@ function clearHistory() {
 }
 
 function wrongAnswers() {
-    return bank.flatMap((q, i) => q[4] && S.answer[i] != null && S.answer[i] !== q[2]
-        ? [{ id: q[4], choice: S.answer[i] }] : []);
+    return bank.flatMap((q, i) => {
+        if (!q[4]) return [];
+        const marked = (S.dont || []).includes(i);
+        const got = S.answer[i];
+        if (marked) return [{ id: q[4], choice: -1, dont: true }];
+        if (got != null && got !== q[2]) return [{ id: q[4], choice: got }];
+        return [];
+    });
 }
 
 function reviewAction() {
@@ -86,12 +93,27 @@ function sendWrong() {
 }
 
 function report() {
-    let score = bank.filter((q, i) => q[2] === S.answer[i]).length, checks = names.map((_, t) => done(t + 40) ? assess(t, S.code[t], S.out) : '未作答');
-    let qs = bank.map(([q, a, right, why], i) => {
-        let got = S.answer[i], ok = right === got;
-        return `<details class="item" data-ok="${ok}"><summary><b class="${ok ? 'correct' : 'red'}">${ok ? '✓' : got == null ? '未答' : '✗'}</b>　${i + 1}. ${esc(q.split('\n')[0])} ${S.mark.includes(i) ? '　⚑' : ''}</summary><pre>${esc(q)}\n${esc(a.map((v, j) => choices[j] + '. ' + v).join('\n'))}</pre>你的答案 <b>${choices[got] || '未答'}</b>　正确答案 <b class="correct">${choices[right]}</b><p>${esc(why)}</p></details>`;
+    const dont = S.dont || [];
+    let score = bank.filter((q, i) => q[2] === S.answer[i] && !dont.includes(i)).length;
+    let checks = names.map((_, t) => done(t + 40) ? assess(t, S.code[t], S.out) : '未作答');
+    let qs = bank.map(([q, a, right, why, id, tags], i) => {
+        const marked = dont.includes(i);
+        let got = S.answer[i], ok = right === got && !marked;
+        const verdict = ok ? '✓' : marked ? '不会' : got == null ? '未答' : '✗';
+        return `<details class="item" data-ok="${ok}"><summary><b class="${ok ? 'correct' : 'red'}">${verdict}</b>　${i + 1}. ${esc(q.split('\n')[0])} ${S.mark.includes(i) ? '　⚑' : ''}${(tags || []).slice(0, 3).map(t => '<span class="tag">' + esc(t) + '</span>').join('')}</summary><pre>${esc(q)}\n${esc(a.map((v, j) => choices[j] + '. ' + v).join('\n'))}</pre>你的答案 <b>${choices[got] || '未答'}</b>${marked ? '（标记不会）' : ''}　正确答案 <b class="correct">${choices[right]}</b><p>${esc(why)}</p></details>`;
     }).join('');
-    return `<article class="report"><h2>模拟结束　·　练习复盘</h2><p>已完成交卷、退出系统和退出登录。正式考试请保持电脑开机，听从监考老师安排。</p><div class="info">${S.auto ? '到时收卷' : '主动交卷'}　用时 ${timeFmt(Math.floor((S.stop - S.start) / 1000))}　·　选择题 <b>${score} / 40 分</b>　·　程序题完成 ${[40, 41, 42].filter(done).length} / 3</div><div class="bar">${btn('历史记录', 'historyBox()')}${reviewAction()}${btn('导出练习记录', 'exportReport()')}${btn('再练一次', "ask('重新练习','这会替换本场答卷，历史摘要仍会保留。请先按需导出。','reset()')")}${btn('清除本场记录', "ask('清除记录','将清除本次练习数据并返回初始页。','reset()')")}</div><h3>程序题　<span class="muted">仅检查部分样例，不折算学校主观题得分</span></h3>
+    const lost = tagStats(bank, S.answer, dont);
+    const progLost = names.map((_, t) => {
+        const m = /样例通过 (\d+) \/ (\d+)/.exec(checks[t] || '');
+        return done(40 + t) && !(m && m[1] === m[2]) ? titles[t + 1] : '';
+    }).filter(Boolean);
+    const lostHTML = (lost.length || progLost.length)
+        ? '<div class="lostbox"><b>本次失分点</b><div class="tags">' +
+          lost.slice(0, 16).map(x => '<span class="tag lost-tag">' + esc(x.tag) + ' ×' + x.n + '</span>').join('') +
+          progLost.map(x => '<span class="tag lost-tag">' + esc(x) + ' ×1</span>').join('') +
+          '</div><p class="muted">按做错、标记「不会」和未作答的题统计。</p></div>'
+        : '<div class="lostbox"><b>本次失分点</b><p class="muted">全对，没有失分点。</p></div>';
+    return `<article class="report"><h2>模拟结束　·　练习复盘</h2><p>已完成交卷、退出系统和退出登录。正式考试请保持电脑开机，听从监考老师安排。</p><div class="info">${S.auto ? '到时收卷' : '主动交卷'}　用时 ${timeFmt(Math.floor((S.stop - S.start) / 1000))}　·　选择题 <b>${score} / 40 分</b>　·　程序题完成 ${[40, 41, 42].filter(done).length} / 3</div>${lostHTML}<div class="bar">${btn('历史记录', 'historyBox()')}${reviewAction()}${btn('导出练习记录', 'exportReport()')}${btn('再练一次', "ask('重新练习','这会替换本场答卷，历史摘要仍会保留。请先按需导出。','reset()')")}${btn('清除本场记录', "ask('清除记录','将清除本次练习数据并返回初始页。','reset()')")}</div><h3>程序题　<span class="muted">仅检查部分样例，不折算学校主观题得分</span></h3>
  ${names.map((name, t) => `<div class="sub"><b>${t + 41}　${titles[t + 1]}（${[18, 18, 24][t]} 分）</b>　${esc(checks[t])}</div><p>${['从 3 开始试除，初值 1 代表素数 2。内层循环正常结束时 j 等于 i。', '每轮先累加，再取余筛选，最后把当前项增加 5。', '奇数项为正，偶数项为负。使用 1.0 避免整数除法，运行后检查 out.dat。'][t]}</p><details><summary>查看我的代码与参考写法</summary>我的代码<pre>${esc(S.code[t])}</pre>${btn('下载我的 ' + name + '.c', `download('${name}.c',S.code[${t}])`)}<p>参考写法</p><pre>${highlight(solution[t])}</pre>${t === 2 && S.out ? '<p>out.dat</p><pre>' + esc(S.out.join('\n')) + '</pre>' : ''}</details>`).join('')}
  <h3>选择题解析　<label class="muted"><input type="checkbox" onchange="document.querySelectorAll('.item[data-ok=true]').forEach(e=>e.hidden=this.checked)"> 只看错题和未答题</label></h3>${qs}
  <p class="muted">非官方离线练习。选择题来自砺石题库或固定练习卷。MiniC 支持 C 语言的子集，样例结果只供复习参考。</p></article>`;

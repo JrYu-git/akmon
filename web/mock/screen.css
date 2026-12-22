@@ -223,3 +223,39 @@ small,.muted{color:#506981;font-size:13px}
 .guide .notice{line-height:1.65}
 .report .bar button{background:#e8f4ff;border-color:#a7c3d5}
 @media(max-height:720px){.bg{padding-top:55px;padding-bottom:55px}.brand{top:6px}.panel{padding:7px}.inside>.actions{margin:5px;padding-top:6px}}
+
+/* ---------- 知识点 / tag / 不会 / 失分点 ---------- */
+.tag {
+    display: inline-block;
+    padding: 1px 7px;
+    margin: 2px 2px 2px 0;
+    border-radius: 9px;
+    background: #e7f1fa;
+    border: 1px solid #b9d3ea;
+    color: #1b5d8c;
+    font-size: .82em;
+    font-weight: 400;
+}
+.qtags { padding: 2px 2px 6px; }
+.num.dont { background: #f6dfe0; border-color: #d27c7c; color: #9b1c1c; }
+.num.dont:after { content: "×"; position: absolute; right: -3px; top: -4px; font-size: 12px; color: #c0392b; }
+.dontnote {
+    margin: 4px 0 8px;
+    padding: 5px 9px;
+    background: #fff2f2;
+    border-left: 3px solid #d55;
+    color: #8c2e2e;
+}
+.know { margin: 10px 0; }
+.know > b { display: inline-block; margin-bottom: 2px; color: #16405e; }
+.know > p { margin: 2px 0; line-height: 1.6; }
+.lostbox {
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: #fff8e8;
+    border: 1px solid #e8d6a8;
+    text-align: left;
+}
+.lostbox > b { color: #7a5a10; }
+.lostbox .tags { margin: 5px 0; }
+.lost-tag { background: #fff1cf; border-color: #d9b967; color: #7a5a10; }

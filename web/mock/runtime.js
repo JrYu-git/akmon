@@ -17,7 +17,7 @@ function drawQuestions(pool, random = Math.random) {
       const j = i + Math.floor(random() * (candidates.length - i));
       [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
       const q = candidates[i];
-      picked.push([q.q, q.options, q.answer, q.explain, q.id]);
+      picked.push([q.q, q.options, q.answer, q.explain, q.id, q.tags || []]);
     }
   }
   return picked;
@@ -76,3 +76,76 @@ function assess(t, src, out) {
   }
 }
 
+
+
+/* ---------- 错题卷：从错题本攒卷，换汤不换药 ---------- */
+
+/* 错题本里选择题最少要攒这么多，才能组错题卷 */
+const WRONG_MIN = 10;
+
+function shuffleArray(a, random = Math.random) {
+  const out = a.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/* 同题换选项顺序：题目和正确答案都不变，只是 ABCD 的位置变了 */
+function shuffleOptions(item, random = Math.random) {
+  const perm = shuffleArray([0, 1, 2, 3], random);
+  return [item[0], perm.map(i => item[1][i]), perm.indexOf(item[2]), item[3], item[4], item[5] || []];
+}
+
+/*
+ * 组一张 40 道选择题的错题卷：
+ *   1. 错题本里的题先全部放进来（选项打乱）
+ *   2. 不够 40 道，就用「和错题有共同 tag 的题库题」补齐
+ *   3. 还不够，就随便补
+ */
+function buildWrongPaper(book, pool, random = Math.random) {
+  const items = Object.values(book.choices || {})
+    .map(e => [e.q, e.options, e.answer, e.why, e.id || null, e.tags || []]);
+  const weak = new Set();
+  items.forEach(it => (it[5] || []).forEach(t => weak.add(t)));
+
+  const seen = new Set();
+  const seenQ = new Set();
+  const picked = [];
+
+  for (const it of shuffleArray(items, random)) {
+    if (picked.length >= 40) break;
+    const key = it[4] || ('h:' + it[0]);
+    if (seen.has(key) || seenQ.has(it[0])) continue;
+    seen.add(key); seenQ.add(it[0]);
+    picked.push(shuffleOptions(it, random));
+  }
+
+  const rest = (pool || []).map(q => [q.q, q.options, q.answer, q.explain, q.id, q.tags || []])
+    .filter(it => !seen.has(it[4]) && !seenQ.has(it[0]));
+  const related = shuffleArray(rest.filter(it => (it[5] || []).some(t => weak.has(t))), random);
+  const others = shuffleArray(rest.filter(it => !(it[5] || []).some(t => weak.has(t))), random);
+
+  for (const it of related.concat(others)) {
+    if (picked.length >= 40) break;
+    if (seenQ.has(it[0])) continue;
+    seenQ.add(it[0]);
+    picked.push(shuffleOptions(it, random));
+  }
+  return picked;
+}
+
+/* 本次失分点：把做错、不会、没答的题按 tag 数一遍 */
+function tagStats(paper, answer, dont) {
+  const counts = {};
+  paper.forEach((q, i) => {
+    const marked = (dont || []).includes(i);
+    const got = answer[i];
+    const lost = marked || got == null || got !== q[2];
+    if (!lost) return;
+    (q[5] || []).forEach(t => { counts[t] = (counts[t] || 0) + 1; });
+  });
+  return Object.keys(counts).map(t => ({ tag: t, n: counts[t] }))
+    .sort((a, b) => b.n - a.n || (a.tag < b.tag ? -1 : 1));
+}

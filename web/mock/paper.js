@@ -41,15 +41,26 @@ const fixedPaper = [
     ['用 fopen 打开已有文本文件，希望保留原内容并仅在末尾追加写，应选哪个模式？', '"w"|"r"|"w+"|"a"', 3, 'a 以追加方式写入，w 和 w+ 会截断已有内容。'],
     ['表达式 (13 & 7) 的值为', '5|7|13|15', 0, '二进制 1101 与 0111 按位与得 0101。']
 ];
-const bank = fixedPaper.map(([question, options, answer, why]) => [question, options.split('|'), answer, why]);
-const desc = [
+const fixedTags = [
+    ['标识符','数据类型'], ['整数除法'], ['数据类型'], ['整数除法','类型转换'], ['scanf','格式符'],
+    ['printf','格式符'], ['ASCII'], ['ASCII','数据类型'], ['短路求值','逻辑运算'], ['悬空else','分支'],
+    ['循环','循环边界'], ['循环','循环边界'], ['循环'], ['循环','continue'], ['switch','break'],
+    ['三目运算符'], ['数组','数组初始化'], ['二维数组','数组'], ['数组','指针与数组'], ['指针','指针算术'],
+    ['指针','指针算术'], ['指针算术','指针'], ['指针'], ['数组传参','二维数组'], ['函数','参数传递'],
+    ['指针','参数传递'], ['函数','返回值'], ['数组','sizeof'], ['指针','指针算术'], ['二维数组','指针与数组'],
+    ['数组','排序'], ['数组','查找'], ['数组','循环'], ['函数','函数声明'], ['字符串','sizeof','结束符'],
+    ['函数','递归'], ['静态变量'], ['动态内存','结构体'], ['文件'], ['位运算']
+];
+const bank = fixedPaper.map(([question, options, answer, why], i) => [question, options.split('|'), answer, why, null, fixedTags[i] || []]);
+
+const baseDesc = [
     '补全 blank1.c 的 fun 函数，求区间 [2, n] 内素数的个数。已单独统计 2，从 3 开始逐个试除。<br>例如，输入 10，返回 4。<br>只替换 3 个带编号的下划线，保留 found 注释、行数和程序结构。',
     '修改 modi1.c 的 fun 函数。数列从 3 开始，每次加 5。依次求前 n 项的部分和，将除以 4 余 2 的部分和按顺序写入数组 a，返回写入个数。要求 5 ≤ n ≤ 49。<br>例如 n = 20 时，应写入 42、126、366、570、1010，返回 5。<br>仅修改 3 处 found 注释紧接的下一行，不得增删行或修改 main。',
     '在 prog1.c 中编写 fun 函数，返回交错调和级数前 2n 项之和。<div class="formula">S<sub>n</sub> = 1 − ½ + ⅓ − ¼ + … + 1/(2n−1) − 1/(2n)</div>输入范围 2 ≤ n ≤ 100。例如 n = 8 时输出 s=0.662872。<br>只编辑 fun 的花括号内部，保留 main 和 NONO。保存后运行，让程序读取 in.dat 并写出 out.dat。'
 ];
 const head = '#define _CRT_SECURE_NO_WARNINGS\n#include <stdio.h>\n#include <math.h>\n';
 const inputs = [2, 3, 5, 8, 10, 18, 33, 50, 73, 100];
-const initial = [
+const baseInitial = [
     head + String.raw `int fun(int n)
 {
     int i, j, count=1;
@@ -127,9 +138,36 @@ void NONO(void)
     fclose(wf);
 }`
 ];
-const solution = [initial[0].replace('___1___', 'j=2').replace('___2___', 'i').replace('___3___', 'j'),
-    initial[1].replace('s = x;', 's += x;').replace('s / 4', 's % 4').replace('x += 4', 'x += 5'),
-    initial[2].replace('\n    \n', '\n    int i;\n    double s=0.0;\n    for (i=1; i<=n; i++)\n        s += 1.0/(2*i-1) - 1.0/(2*i);\n    return s;\n')];
+const baseSolution = [baseInitial[0].replace('___1___', 'j=2').replace('___2___', 'i').replace('___3___', 'j'),
+    baseInitial[1].replace('s = x;', 's += x;').replace('s / 4', 's % 4').replace('x += 4', 'x += 5'),
+    baseInitial[2].replace('\n    \n', '\n    int i;\n    double s=0.0;\n    for (i=1; i<=n; i++)\n        s += 1.0/(2*i-1) - 1.0/(2*i);\n    return s;\n')];
+
+/* 当前这张卷子的三张表。错题卷会用 variant* 替换，换汤不换药。 */
+let desc = baseDesc;
+let initial = baseInitial;
+let solution = baseSolution;
+
+const variantDesc = [
+    '补全 blank1.c 的 fun 函数，求区间 [3, n] 内素数的个数（不统计 2）。<br>例如，输入 10，返回 3。<br>只替换 3 个带编号的下划线，保留 found 注释、行数和程序结构。',
+    '修改 modi1.c 的 fun 函数。数列从 3 开始，每次加 5。依次求前 n 项的部分和，将除以 5 余 3 的部分和按顺序写入数组 a，返回写入个数。要求 5 ≤ n ≤ 49。<br>例如 n = 20 时，应写入 3、93、308、648，返回 4。<br>仅修改 3 处 found 注释紧接的下一行，不得增删行或修改 main。',
+    '在 prog1.c 中编写 fun 函数，返回交错调和级数前 4n 项之和。<div class="formula">S<sub>n</sub> = 1 − ½ + ⅓ − ¼ + … + 1/(4n−1) − 1/(4n)</div>输入范围 2 ≤ n ≤ 100。例如 n = 8 时输出 s=0.677766。<br>只编辑 fun 的花括号内部，保留 main 和 NONO。保存后运行，让程序读取 in.dat 并写出 out.dat。'
+];
+const variantInitial = [
+    baseInitial[0].replace('int i, j, count=1;', 'int i, j, count=0;'),
+    baseInitial[1].replace('if (s / 4 == 2)', 'if (s / 5 == 3)'),
+    baseInitial[2]
+];
+const variantSolution = [
+    baseSolution[0].replace('int i, j, count=1;', 'int i, j, count=0;'),
+    variantInitial[1].replace('s = x;', 's += x;').replace('s / 5', 's % 5').replace('x += 4', 'x += 5'),
+    baseSolution[2].replace('for (i=1; i<=n; i++)', 'for (i=1; i<=2*n; i++)')
+];
+
+function useVariant(on) {
+    desc = on ? variantDesc : baseDesc;
+    initial = on ? variantInitial : baseInitial;
+    solution = on ? variantSolution : baseSolution;
+}
 
 function checkTemplate(t, src) {
     const orig = initial[t], lines = orig.split('\n'), a = src.split('\n');
