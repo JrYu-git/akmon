@@ -14,7 +14,8 @@ catch {
 }
 
 function store() { try {
-    localStorage.setItem(key, JSON.stringify(S));
+    // Keep the exam resumable without writing the candidate's ticket to disk.
+    localStorage.setItem(key, JSON.stringify({ ...S, id: '11005' }));
 }
 catch {
     cache = false;
@@ -91,6 +92,7 @@ function message(title, msg) { box(title, msg + row(pri('确定', 'closeBox()'))
 function ask(title, msg, fn, yes = '确定', no = '取消') { box(title, msg + row(pri(yes, fn), btn(no, 'closeBox()'))); }
 
 function go(page) {
+    if (page === 'back') forgetCandidate();
     S.page = page;
     closeBox();
     store();
@@ -103,17 +105,19 @@ const crt = `<svg viewBox="0 0 220 222" aria-hidden="true"><ellipse cx="110" cy=
 
 function login() {
     let returning = S.page === 'back', resume = old && ['desk', 'finish', 'back', 'report'].includes(old.page);
-    return bg(`<section class="card"><div class="ribbon">考生登录</div><div class="login">${crt}<form onsubmit="event.preventDefault();nextID()"><label for="id">准考证号：</label><input autocomplete="off" required inputmode="numeric" id="id" maxlength="12" placeholder="请输入模拟号码" value="${returning ? '' : esc(S.id)}"><small>${returning ? '本场模拟已交卷，请点右下角退出。' : '可用演示号 11005，请勿填真实学号。'}</small><br><button class="primary">下一步</button></form></div><div class="strip">${btn('历史记录', 'historyBox()', 'link')}${btn('错题本（' + wrongChoiceCount() + '）', 'wrongBookBox()', 'link')}<span>${returning ? '还差最后一步　点击右下角电源图标 ↘' : resume ? '本机有上次模拟记录' : '模拟练习　·　记录仅保存在本机'}</span>${resume ? btn(old.page === 'report' ? '查看上次复盘' : '继续上次模拟', 'resumeExam()', 'link') : btn('使用说明', 'help()', 'link')}</div></section>${btn('<span>退出</span> <svg width="29" height="29" viewBox="0 0 32 32" style="vertical-align:-2px" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10 6a12 12 0 1 0 12 0M16 2v13"/></svg>', 'power()', 'power', false, 'aria-label="退出"')}`);
+    return bg(`<section class="card"><div class="ribbon">考生登录</div><div class="login">${crt}${loginFields(returning)}</div><div class="strip">${btn('历史记录', 'historyBox()', 'link')}${btn('错题本（' + wrongChoiceCount() + '）', 'wrongBookBox()', 'link')}<span>${returning ? '还差最后一步　点击右下角电源图标 ↘' : resume ? '本机有上次模拟记录' : '模拟练习　·　记录仅保存在本机'}</span>${resume ? btn(old.page === 'report' ? '查看上次复盘' : '继续上次模拟', 'resumeExam()', 'link') : btn('使用说明', 'help()', 'link')}</div></section>${btn('<span>退出</span> <svg width="29" height="29" viewBox="0 0 32 32" style="vertical-align:-2px" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10 6a12 12 0 1 0 12 0M16 2v13"/></svg>', 'power()', 'power', false, 'aria-label="退出"')}`);
 }
 
-function power() { ask('考试系统 · 登录提示', '是否退出登录系统？', S.page === 'back' ? "go('report')" : "closeBox();root.innerHTML=bg('<div class=finish>已退出模拟系统<br><button class=primary onclick=render()>重新登录</button></div>')", '是(Y)', '否(N)'); }
+function power() { ask('考试系统 · 登录提示', '是否退出登录系统？', S.page === 'back' ? "go('report')" : "forgetCandidate();closeBox();root.innerHTML=bg('<div class=finish>已退出模拟系统<br><button class=primary onclick=render()>重新登录</button></div>')", '是(Y)', '否(N)'); }
 
 function resumeExam() {
+    try { activeTasks = activatePrograms(old.programIds, old.paper === 'wrong'); }
+    catch (e) { message('续考失败', esc(e.message)); return; }
+    forgetCandidate();
     S = old;
     old = null;
     expired = false;
     S.dont = S.dont || [];
-    useVariant(S.paper === 'wrong');
     setPaper();
     render();
     tick();
@@ -125,8 +129,12 @@ function nextID() {
         return;
     }
     let v = $('#id').value.trim();
-    if (!/^\d{1,12}$/.test(v)) {
-        message('登录提示', '请使用 1 至 12 位数字作为模拟准考证号。');
+    if (!/^\d{1,20}$/.test(v)) {
+        message('登录提示', '请使用 1 至 20 位数字作为模拟准考证号。');
+        return;
+    }
+    if (candidate && candidate.ticket !== v) {
+        message('登录提示', '准考证号与预填资料不一致，请重新输入或修改考生信息。');
         return;
     }
     S.id = v;
@@ -134,13 +142,9 @@ function nextID() {
     render();
 }
 
-function nameOf() { return '模拟考生'; }
-
 function panel(title, txt, actions) { return bg(`<section class="card panel"><div class="inside"><h2 class="heading">${title}</h2>${txt}${actions}</div></section>`); }
 
-function confirmPage() { return panel('考生信息确认', `<div class="row person"><div class="avatar"></div><div><div><span>准考证号：</span>${esc(S.id)}</div><div><span>考生姓名：</span>${nameOf()}</div><div><span>证 件 号：</span>${'模拟证件'}</div></div></div>`, row(pri('重输准考证号', "S.page='login';render()"), pri('确认', "S.page='guide';render()"))); }
-
-function guide() { return panel('C 语言程序设计', `<div class="guide"><div class="scores">${[0, 2, 1, 3].map(i => `<div><span>${'一二三四'[i]}、${titles[i]}</span><span>${[40, 18, 18, 24][i]}分</span></div>`).join('')}</div><div class="paper-mode"><label>选择题组卷　<select id="paper" onchange="S.paper=this.value"><option value="random"${S.paper === 'random' ? ' selected' : ''}>砺石题库随机卷</option><option value="fixed"${S.paper === 'fixed' ? ' selected' : ''}>固定练习卷</option><option value="wrong"${S.paper === 'wrong' ? ' selected' : ''}${canWrongPaper() ? '' : ' disabled'}>错题卷（${wrongChoiceCount()} 道错题）</option></select></label><small>三种卷子都含 3 道程序题；错题卷按错题本组，程序题换成变体</small></div><div class="notice"><strong class="red">⚠ 考试须知</strong><ol><li>闭卷考试。所有作答均须保存在考生文件夹中。</li><li>选择题只能进入一次，退出后不能再次进入。用鼠标答题，不单独计时。</li><li>双击 .sln 打开工程。填空和修改题不得增删行或删除注释。</li><li>程序设计题只填写 fun 函数体，须运行并生成结果文件。</li><li>先保存并关闭所有 VS 窗口，再交卷、退出系统，最后退出登录。</li><li>正式考试听从监考老师指令。异常请举手，不要自行关机。</li></ol></div><div class="row spread timing"><label>考试总时间　<select id="minutes" onchange="S.mins=+this.value;$('#left').textContent=this.value+' 分钟'">${[120, 70, 15, 5].map(n => `<option value="${n}" ${n === S.mins ? 'selected' : ''}>${n} 分钟</option>`).join('')}</select></label><span>剩余时间　<b id="left" class="red">${S.mins} 分钟</b></span></div><p class="muted">120 分钟为完整模拟，15 或 5 分钟可快速练习流程。</p></div>`, row('<label><input type="checkbox" onchange="$(\'#start\').disabled=!this.checked"> 已阅读</label>', pri('开始考试', 'start()', true, 'id="start"'), btn('？', 'help()'))); }
+function guide() { return panel('C 语言程序设计', `<div class="guide"><div class="scores">${[0, 2, 1, 3].map(i => `<div><span>${'一二三四'[i]}、${titles[i]}</span><span>${[40, 18, 18, 24][i]}分</span></div>`).join('')}</div><div class="paper-mode"><label>试卷类型　<select id="paper" onchange="S.paper=this.value"><option value="random"${S.paper === 'random' ? ' selected' : ''}>砺石题库随机卷</option><option value="fixed"${S.paper === 'fixed' ? ' selected' : ''}>固定练习卷</option><option value="wrong"${S.paper === 'wrong' ? ' selected' : ''}${canWrongPaper() ? '' : ' disabled'}>错题卷（${wrongChoiceCount()} 道错题）</option></select></label><small>随机卷从 ${examPool().length} 道选择题中抽 40 道，填空、改错、设计各抽 1 道</small></div><div class="notice"><strong class="red">⚠ 考试须知</strong><ol><li>闭卷考试。所有作答均须保存在考生文件夹中。</li><li>选择题只能进入一次，退出后不能再次进入。用鼠标答题，不单独计时。</li><li>双击 .sln 打开工程。填空和修改题不得增删行或删除注释。</li><li>程序设计题只填写 fun 函数体，须运行并生成结果文件。</li><li>先保存并关闭所有 VS 窗口，再交卷、退出系统，最后退出登录。</li><li>正式考试听从监考老师指令。异常请举手，不要自行关机。</li></ol></div><div class="row spread timing"><label>考试总时间　<select id="minutes" onchange="S.mins=+this.value;$('#left').textContent=this.value+' 分钟'">${[120, 70, 15, 5].map(n => `<option value="${n}" ${n === S.mins ? 'selected' : ''}>${n} 分钟</option>`).join('')}</select></label><span>剩余时间　<b id="left" class="red">${S.mins} 分钟</b></span></div><p class="muted">120 分钟为完整模拟，15 或 5 分钟可快速练习流程。</p></div>`, row('<label><input type="checkbox" onchange="$(\'#start\').disabled=!this.checked"> 已阅读</label>', pri('开始考试', 'start()', true, 'id="start"'), btn('？', 'help()'))); }
 
 function start() {
     if (old && ['desk', 'finish', 'back', 'report'].includes(old.page)) {
@@ -156,15 +160,16 @@ function setPaper() {
 
 function begin() {
     try {
-        useVariant(S.paper === 'wrong');
+        S.programIds = null;
         if (S.paper === 'wrong') {
             if (!canWrongPaper()) throw Error('错题本里还不到 ' + WRONG_MIN + ' 道错题，再攒几场。');
-            S.questions = buildWrongPaper(loadWrongBook(), window.QUIZ || []);
+            S.questions = buildWrongPaper(loadWrongBook(), examPool());
         }
+        else if (S.paper === 'random') Object.assign(S, randomPaper());
         else {
-            S.questions = S.paper === 'random' ? drawQuestions(window.QUIZ || []) :
-                fixedPaper.map(([q, a, r, why], i) => [q, a.split('|'), r, why, null, fixedTags[i] || []]);
+            S.questions = fixedPaper.map(([q, a, r, why], i) => [q, a.split('|'), r, why, null, fixedTags[i] || []]);
         }
+        activeTasks = activatePrograms(S.programIds, S.paper === 'wrong');
     }
     catch (e) {
         message('组卷失败', esc(e.message));
@@ -184,7 +189,7 @@ function begin() {
         toast('本浏览器不允许本地存储，请勿刷新或关闭页面。');
 }
 
-function help() { message('模拟练习说明', `<p>使用演示号 <b>11005</b>，核对考生信息，勾选“已阅读”后开考。全程在本地运行，不连接学校。</p><div class="sub">如何做题</div><p>可以先做程序题。点“考生文件夹”，双击对应 .sln，在左侧展开“源文件”，双击 .c。按 Ctrl+S 保存，Ctrl+F5 运行，输入 n 后回车。关闭 VS 后点任务栏“考试系统”返回。</p><p>选择题区域只接受鼠标或触摸操作。绿色表示已作答，红色点线表示标记。退出选择题后不能再次作答。</p><div class="sub">练习工具</div><p>选择题右上角有「知识点」（随时看相关概念，不给本题答案）和「这题不会」（标出来，交卷时算失分、也会进错题本，不用再蒙一个）。交卷后的复盘页有「本次失分点」，按知识点统计。登录页有「错题本」，攒够 10 道错题可以组「错题卷」：错题全放进来、选项打乱，不够 40 道就用同知识点的题补齐，程序题换成变体（换汤不换药）。</p><div class="sub">如何结束</div><p>右上角交卷 → 确定 → 勾选确认 → 继续交卷 → 退出系统 → 右下角退出 → 是。完整退出后可查看解析。模拟到时锁定答卷，保留已保存的内容。</p><p class="muted">题目用于练习。程序通过砺石 MiniC 运行，支持 C 语言的子集。各次运行使用独立的虚拟磁盘。进度按浏览器和文件路径保存。${cache ? '' : '当前无法持久保存。'}</p>`); }
+function help() { message('模拟练习说明', `<p>使用演示号 <b>11005</b>，也可点击「预填考生信息」添加姓名和照片。核对考生信息，勾选“已阅读”后开考。全程在本地运行，不连接学校。</p><p>随机卷按 6 道基础、10 道控制结构、18 道数组函数指针、3 道字符串、3 道结构体与文件组卷。同一张随机卷不重复同一模板，三类程序题各有 10 道，优先抽取本机尚未练过的题。固定练习卷每次相同。题目来自砺石自测和自编练习，含参数变式，非学校真题。</p><div class="sub">如何做题</div><p>可以先做程序题。点“考生文件夹”，双击对应 .sln，在左侧展开“源文件”，双击 .c。按 Ctrl+S 保存，Ctrl+F5 运行，输入 n 后回车。关闭 VS 后点任务栏“考试系统”返回。</p><p>选择题区域只接受鼠标或触摸操作。绿色表示已作答，红色点线表示标记。退出选择题后不能再次作答。</p><div class="sub">练习工具</div><p>选择题右上角有「知识点」（随时看相关概念，不给本题答案）和「这题不会」（标出来，交卷时算失分、也会进错题本，不用再蒙一个）。交卷后的复盘页有「本次失分点」，按知识点统计。登录页有「错题本」，攒够 10 道错题可以组「错题卷」：优先抽取最多 40 道错题、选项打乱，不够 40 道就用同知识点的题补齐，程序题换成变体（换汤不换药）。</p><div class="sub">如何结束</div><p>右上角交卷 → 确定 → 勾选确认 → 继续交卷 → 退出系统 → 右下角退出 → 是。完整退出后可查看解析。模拟到时锁定答卷，保留已保存的内容。</p><p class="muted">题目用于练习。程序通过砺石 MiniC 运行，支持 C 语言的子集。各次运行使用独立的虚拟磁盘。进度按浏览器和文件路径保存。刷新续考会使用模拟身份。${cache ? '' : '当前无法持久保存。'}</p>`); }
 const remain = () => Math.max(0, Math.ceil((S.end - Date.now()) / 1000)), timeFmt = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 
 function tick() {
@@ -207,6 +212,7 @@ setInterval(tick, 500);
 function render() {
     let pages = { login, confirm: confirmPage, guide, desk, back: login, report, finish: () => bg(`<section class="finish"><h1>交卷正常，考试结束</h1><div>准考证号：${esc(S.id)}</div><div>考生姓名：${nameOf()}</div>${row(pri('退出系统', "go('back')"))}<small style="color:#e0efff">模拟交卷成功。请继续退出登录系统。</small></section>`) };
     root.innerHTML = pages[S.page]();
+    if (S.page === 'confirm') showPortrait();
     if (S.page === 'desk') {
         store();
         tick();
@@ -224,7 +230,7 @@ function nums(list, fn, active = -1) { return list.map(i => btn(i + 1, fn + '(' 
 
 function desk() {
     let locked = S.mc === 1;
-    return `<main class="desktop"><div class="top"><div class="school">砺石 AKMON C语言考试系统</div><span class="badge">♟</span><span>${nameOf()}　${esc(S.id)}</span><small>　离线模拟</small>${btn('▣ 试题', "view('exam')", '', locked)}${btn('☷ 进度', 'progress(false)')}${btn('？', 'help()')}<span class="clock">${timeFmt(remain())}</span>${btn('交卷', 'submit()', 'submit')}</div>
+    return `<main class="desktop"><div class="top"><div class="school">砺石 AKMON C语言考试系统</div><span class="badge">♟</span><span class="desk-name">${nameOf()}　${esc(S.id)}</span><small>　离线模拟</small>${btn('▣ 试题', "view('exam')", '', locked)}${btn('☷ 进度', 'progress(false)')}${btn('？', 'help()')}<span class="clock">${timeFmt(remain())}</span>${btn('交卷', 'submit()', 'submit')}</div>
  <div class="deskicons">${btn('<b>🖥️</b>计算机', "view('folder')", '', locked)}${btn('<b>📁</b>考生文件夹', "view('folder')", '', locked)}${btn('<b>📝</b>考试系统', "view('exam')", '', locked)}</div>
  <div class="stage">${S.view === 'exam' ? exam() : S.view === 'folder' ? folder() : S.view === 'vs' ? vs() : ''}</div>
  <div class="task"><span class="orb">C</span>${btn('▤ 考试系统', "view('exam')", S.view === 'exam' ? 'on' : '', locked)}${btn('📁 考生文件夹', "view('folder')", S.view === 'folder' ? 'on' : '', locked)}${S.opened >= 0 ? btn('∞ ' + names[S.opened] + (dirty() ? ' *' : ''), "view('vs')", S.view === 'vs' ? 'on' : '', locked) : ''}<span class="grow"></span><small>${cache ? '本机模拟 · 不联网' : '临时模式 · 请勿刷新'}　</small>${btn('使用说明', 'help()')}</div></main>`;
@@ -281,11 +287,12 @@ function dontKnow() {
 }
 
 /* 考试中实时看相关知识点（只给概念，不给本题答案） */
+let activeTasks = [];
 const progTags = [['函数', '循环', '数组', 'break', '指针'], ['函数', '循环', '数组', '取余', '参数传递'], ['函数', '循环', '浮点', '数组传参']];
 function knowledgeBox() {
     let tags = [];
     if (S.tab === 0) { if (bank[S.idx]) tags = bank[S.idx][5] || []; }
-    else tags = progTags[S.tab - 1] || [];
+    else tags = activeTasks[S.tab - 1]?.tags || progTags[S.tab - 1] || [];
     const K = window.MOCK_KNOWLEDGE || {};
     let h = '<p class="muted">和正在做的题相关的知识点。只看概念，不给答案。</p>';
     if (!tags.length) h += '<p>这道题暂时没有关联的知识点。</p>';
@@ -304,7 +311,7 @@ function wrongBookBox() {
         (list.length ? '<p>共 <b>' + list.length + '</b> 道选择题' + (prog ? '，程序题：' + esc(prog) : '') + '。错过的题会累加次数。</p><table class="summary"><tr><th>次数</th><th>题目</th><th>知识点</th></tr>' + rows + '</table>'
             : '<p>还没有错题。交一次卷、把做错或标记「不会」的题攒起来，就能做成错题卷。</p>') +
         (need ? '<p class="muted">再攒 ' + need + ' 道选择题就能组错题卷（现在 ' + list.length + ' / ' + WRONG_MIN + '）。</p>'
-            : '<p class="muted">错题卷 = 错题全放进来（选项打乱），不够 40 道就用同知识点的题补齐；程序题换成变体，换汤不换药。</p>') +
+            : '<p class="muted">错题卷 = 优先抽取最多 40 道错题（选项打乱），不够 40 道就用同知识点的题补齐；程序题换成变体，换汤不换药。</p>') +
         row(pri('开始错题卷', 'startWrongPaper()', need > 0), btn('清空错题本', 'clearWrongBook()', '', !list.length && !prog), pri('返回', 'closeBox()'));
     box('模考错题本', body, 700);
 }
@@ -312,8 +319,10 @@ function wrongBookBox() {
 function startWrongPaper() {
     closeBox();
     S.paper = 'wrong';
-    S.page = 'guide';
-    render();
+    if (candidate) {
+        S.page = 'confirm';
+        render();
+    } else confirmCandidate();
 }
 
 function clearWrongBook() {

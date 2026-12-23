@@ -1,26 +1,71 @@
 /* Each attempt fixes the selected questions and owns its MiniC virtual disk. */
 'use strict';
 
-function drawQuestions(pool, random = Math.random) {
-  const groups = [
-    [6, '程序结构', '数据类型与运算', '输入输出'],
-    [10, '分支结构', '循环结构'],
-    [18, '函数', '数组', '指针'],
-    [3, '字符串'],
-    [3, '结构体', '文件']
-  ];
-  const picked = [];
-  for (const [count, ...categories] of groups) {
-    const candidates = pool.filter(q => categories.includes(q.cat));
-    if (candidates.length < count) throw Error('自测题库数量不足，请选择固定卷。');
-    for (let i = 0; i < count; i++) {
-      const j = i + Math.floor(random() * (candidates.length - i));
-      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-      const q = candidates[i];
+// 复用自测题，排除答案依赖实现、未定义行为或表述有歧义的记录。
+// “老师强调”和“易错陷阱”按知识点纳入蓝图，不改原题和自测分类。
+const examSections = [
+  [6, ['程序结构','数据类型与运算','输入输出'], [140,200,203,204,206,207,208,209]],
+  [4, ['分支结构'], [141,210,211,212,213,214,215,216]],
+  [6, ['循环结构'], [217,218]],
+  [6, ['数组'], [219]],
+  [6, ['函数'], [222,223]],
+  [6, ['指针'], [220,225]],
+  [3, ['字符串'], []],
+  [2, ['结构体'], [226]],
+  [1, ['文件'], []]
+];
+const excluded = new Set(['q002','q013','q018','q032','q033','q036','q038','q059','q071','q097','q103','q113','q117']);
+function examPool() {
+  return (window.QUIZ || []).filter(q => !excluded.has(q.id) &&
+    examSections.some(([,cats,ids]) => cats.includes(q.cat) || ids.includes(+q.id.slice(1))))
+    .concat(window.EXAM_ITEMS || []);
+}
+
+// 先随机打散同优先级的题。先出没见过的原题，优先轮换题型，最后比较上次出现的时间。
+function rotatePool(pool, recent, random) {
+  const age = q => recent[q.id] || 0;
+  const familyAge = {};
+  for (const q of pool) {
+    const family = q.family || q.id;
+    familyAge[family] = Math.max(familyAge[family] || 0, age(q));
+  }
+  return shuffleArray(pool, random).sort((a,b) => Number(!!age(a)) - Number(!!age(b)) ||
+    familyAge[a.family || a.id] - familyAge[b.family || b.id] || age(a) - age(b));
+}
+
+function drawQuestions(pool, random = Math.random, recent = {}) {
+  const picked = [], seen = new Set(), stems = new Set();
+  for (const [count, categories, ids] of examSections) {
+    const candidates = pool.filter(q => !excluded.has(q.id) &&
+      (categories.includes(q.cat) || ids.includes(+q.id.slice(1))));
+    let left = count;
+    for (const q of rotatePool(candidates, recent, random)) {
+      const key = q.family || q.id;
+      if (seen.has(key) || stems.has(q.q)) continue;
       picked.push([q.q, q.options, q.answer, q.explain, q.id, q.tags || []]);
+      seen.add(key);
+      stems.add(q.q);
+      if (!--left) break;
     }
+    if (left) throw Error('该分类题量不足，请选择固定卷。');
   }
   return picked;
+}
+
+const rotationKey = 'cc2010.mock.rotation.v1';
+function randomPaper(random = Math.random) {
+  let recent = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(rotationKey));
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) recent = saved;
+  } catch { /* 隐私模式下仍可组卷 */ }
+  const questions = drawQuestions(examPool(), random, recent);
+  const programIds = programPools.map(pool => rotatePool(pool, recent, random)[0].id);
+  const round = (Number(recent.round) || 0) + 1;
+  recent.round = round;
+  for (const id of questions.map(q => q[4]).concat(programIds)) recent[id] = round;
+  try { localStorage.setItem(rotationKey, JSON.stringify(recent)); } catch {}
+  return { questions, programIds };
 }
 
 function compile(t, src) {
@@ -59,7 +104,7 @@ function evaluate(t, src, n) {
 function assess(t, src, out) {
   try {
     if (t === 2 && !out) return '未生成 out.dat，无法核对结果。';
-    const tests = [[3, 4, 9, 19, 50, 97], [5, 7, 12, 20, 37, 49], inputs][t];
+    const tests = [[3, 4, 9, 19, 50, 97], [5, 7, 8, 20, 37, 49], inputs][t];
     let count = 0;
     if (t === 2) {
       const expected = evaluate(t, solution[t], 8).results;
@@ -127,7 +172,11 @@ function buildWrongPaper(book, pool, random = Math.random) {
   const related = shuffleArray(rest.filter(it => (it[5] || []).some(t => weak.has(t))), random);
   const others = shuffleArray(rest.filter(it => !(it[5] || []).some(t => weak.has(t))), random);
 
+  const families = new Map((pool || []).map(q => [q.id, q.family || q.id]));
+  const used = new Set(picked.map(it => families.get(it[4])));
   for (const it of related.concat(others)) {
+    if (used.has(families.get(it[4]))) continue;
+    used.add(families.get(it[4]));
     if (picked.length >= 40) break;
     if (seenQ.has(it[0])) continue;
     seenQ.add(it[0]);

@@ -276,6 +276,10 @@
     var Q = root.QUIZ || [];
     var i, j, k;
     for (i = 0; i < Q.length; i++) out.push(Q[i]);
+    // 模考专用题只在主动回传后加入自测，避免同一模板的变式挤占原题库。
+    (root.EXAM_ITEMS || []).forEach(function (item) {
+      if (state.quiz.answers[item.id] !== undefined) out.push(item);
+    });
     var L = root.LESSONS || [];
     for (j = 0; j < L.length; j++) {
       var qs = L[j].quiz || [];
@@ -1920,6 +1924,9 @@
     var dialog = $('mockDialog'), frame = $('mockFrame');
     if (!dialog || !frame || !dialog.showModal) return;
     $('mockBack').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('close', function () {
+      if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'akmon:hide-mock' }, '*');
+    });
     root.addEventListener('message', function (event) {
       if (!dialog.open || event.source !== frame.contentWindow) return;
       // file:// browsers may serialize the local origin as "null".
@@ -1930,7 +1937,7 @@
       var added = 0;
       data.answers.slice(0, 40).forEach(function (item) {
         if (!item || !Number.isInteger(item.choice)) return;
-        var q = root.QUIZ.find(function (x) { return x.id === item.id; });
+        var q = root.QUIZ.concat(root.EXAM_ITEMS || []).find(function (x) { return x.id === item.id; });
         if (!q || state.quiz.answers[q.id] !== undefined) return;
         var dont = !!item.dont;
         // choice = -1 表示"标记了不会"：记成错题，但不假装选过哪个选项
