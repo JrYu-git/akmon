@@ -154,6 +154,53 @@ function testMock() {
   assert.equal(evaluate(2, variant.solution[2], 8).text, 's=0.677766');
   assert.ok(variant.desc[0].includes('[3, n]'));
   vm.runInContext('useVariant(false)', env);
+  testCandidate(env);
+}
+
+// Run the UI scripts with a minimal local DOM and synthetic data only.
+function testCandidate(env) {
+  const fields = {};
+  const field = id => fields[id] ||= { value: '', focus() {}, select() {} };
+  const run = code => vm.runInContext(code, env);
+  env.document = { querySelector: field, addEventListener() {} };
+  env.window.addEventListener = env.window.scrollTo = env.setInterval = env.clearTimeout = () => {};
+  for (const file of ['main.js','candidate.js','report.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '../mock', file), 'utf8');
+    vm.runInContext(source, env, { filename: file });
+  }
+  const ticket = '0001234567890123', doc = '00000020000101123x';
+  assert.equal(run('maskDocument("000000000000001")'), '000********0001');
+  assert.equal(run('maskDocument("")'), '未填写');
+  field('#id').value = ticket;
+  run('editCandidate()');
+  field('#ticket').value = ticket;
+  field('#fullName').value = '<b>演示</b>';
+  field('#documentNo').value = '123';
+  run('saveCandidate()');
+  assert.equal(run('candidate'), null);
+  field('#documentNo').value = doc;
+  run('saveCandidate()');
+  field('#id').value = '11005';
+  run('nextID()');
+  assert.equal(run('S.page'), 'login');
+  field('#id').value = ticket;
+  run('closeBox(); nextID()');
+  assert.equal(run('S.page'), 'confirm');
+  const html = field('#app').innerHTML;
+  assert.ok(html.includes(ticket) && html.includes('&lt;b&gt;演示&lt;/b&gt;'));
+  assert.ok(html.includes('000***********123X') && !html.includes(doc.toUpperCase()));
+  run('confirmCandidate(); store()');
+  assert.equal(run('candidate.documentNo'), undefined);
+  assert.equal(run('candidate.photo'), undefined);
+  assert.equal(run('S.id'), ticket);
+  const saved = run('localStorage.getItem(key)');
+  for (const privateValue of [ticket,doc.toUpperCase(),'演示']) assert.ok(!saved.includes(privateValue));
+  assert.equal(JSON.parse(saved).id,'11005');
+  run("let exportText; download = (filename, txt) => { exportText = txt; }; exportReport()");
+  for (const value of [ticket,doc.toUpperCase(),'演示']) assert.ok(!run('exportText').includes(value));
+  run("go('back')");
+  assert.equal(run('candidate'), null);
+  assert.equal(run('S.id'), '');
 }
 module.exports = testMock;
 if (require.main === module) {

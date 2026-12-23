@@ -1924,6 +1924,9 @@
     var dialog = $('mockDialog'), frame = $('mockFrame');
     if (!dialog || !frame || !dialog.showModal) return;
     $('mockBack').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('close', function () {
+      if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'akmon:hide-mock' }, '*');
+    });
     root.addEventListener('message', function (event) {
       if (!dialog.open || event.source !== frame.contentWindow) return;
       // file:// browsers may serialize the local origin as "null".
